@@ -171,4 +171,4 @@ The system shall not silently fall back to different networking, mount, console,
 - [ARCHITECTURE.md](../../engineering/ARCHITECTURE.md)
 - [AGENTS.md](../../AGENTS.md)
 - [README.md](../../README.md)
-- [UPSTREAM_REPOS.md](../../UPSTREAM_REPOS.md)
+- [UPSTREAM_REPOS.md](../../engineering/UPSTREAM_REPOS.md)

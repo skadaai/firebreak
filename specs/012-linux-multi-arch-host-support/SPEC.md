@@ -101,4 +101,4 @@ The intended landing shape is:
 - [ARCHITECTURE.md](../../engineering/ARCHITECTURE.md)
 - [AGENTS.md](../../AGENTS.md)
 - [README.md](../../README.md)
-- [UPSTREAM_REPOS.md](../../UPSTREAM_REPOS.md)
+- [UPSTREAM_REPOS.md](../../engineering/UPSTREAM_REPOS.md)

@@ -16,7 +16,7 @@ This repository is centered on a Nix flake plus reusable VM modules:
 - [`ARCHITECTURE.md`](./engineering/ARCHITECTURE.md): module-oriented structure and guidance for adding new tool workloads.
 - [`BRANDING.md`](./BRANDING.md): product naming, tagline, and public naming conventions.
 - [`engineering/TERMINOLOGY.md`](./engineering/TERMINOLOGY.md): canonical glossary for `tool`, `package`, `workload`, `worker`, and `state`.
-- [`UPSTREAM_REPOS.md`](./UPSTREAM_REPOS.md): preferred `ask_question` targets for the technologies used in this repository.
+- [`UPSTREAM_REPOS.md`](./engineering/UPSTREAM_REPOS.md): preferred `ask_question` targets for the technologies used in this repository.
 - [`guides/`](./guides): step-by-step instructions for tasks that require manual setup or human intervention.
 - [`.github/workflows/`](./.github/workflows): hosted CI checks and the self-hosted KVM smoke workflow.
 - [`flake.lock`](./flake.lock): pinned inputs.
@@ -108,7 +108,7 @@ Pull requests should include:
 
 Prefer `mcp__deepwiki__ask_question` early when behavior is unclear, especially for `microvm.nix` option semantics, runner behavior, or systemd interactions. Use it as a default aid before guessing from memory.
 
-Check [`UPSTREAM_REPOS.md`](./UPSTREAM_REPOS.md) first when choosing which upstream repository to query with `ask_question`.
+Check [`UPSTREAM_REPOS.md`](./engineering/UPSTREAM_REPOS.md) first when choosing which upstream repository to query with `ask_question`.
 
 When running repository tooling inside this sandbox, remember that some standard host tools may be missing from `PATH` even when the skill or helper expects them. For remote Namespace execution specifically, ensure `gnutar` and `gzip` are available locally before running the helper scripts. In this sandbox, the allowed way to provide them is `need inject tar` and `need inject gzip`.
 

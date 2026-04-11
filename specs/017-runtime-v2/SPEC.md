@@ -151,7 +151,7 @@ The system shall not silently fall back to different networking, mount, console,
 ### Dependencies
 
 - [engineering/SPECS.md](../../engineering/SPECS.md)
-- [ARCHITECTURE.md](../../ARCHITECTURE.md)
+- [ARCHITECTURE.md](../../engineering/ARCHITECTURE.md)
 - [AGENTS.md](../../AGENTS.md)
 - current runtime assembly under [nix/support/runtime.nix](../../nix/support/runtime.nix)
 - current VM base under [modules/base/](../../modules/base/)
@@ -168,7 +168,7 @@ The system shall not silently fall back to different networking, mount, console,
 ## Relevant constitutional and product docs
 
 - [engineering/SPECS.md](../../engineering/SPECS.md)
-- [ARCHITECTURE.md](../../ARCHITECTURE.md)
+- [ARCHITECTURE.md](../../engineering/ARCHITECTURE.md)
 - [AGENTS.md](../../AGENTS.md)
 - [README.md](../../README.md)
 - [UPSTREAM_REPOS.md](../../UPSTREAM_REPOS.md)

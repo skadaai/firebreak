@@ -75,7 +75,7 @@ The intended landing shape is a workspace harness that multiple agents can use i
 ### Dependencies
 
 - [engineering/SPECS.md](../../engineering/SPECS.md)
-- [ARCHITECTURE.md](../../ARCHITECTURE.md)
+- [ARCHITECTURE.md](../../engineering/ARCHITECTURE.md)
 - [spec 004](../004-autonomous-vm-validation/SPEC.md)
 - [new-worktree.sh](../../scripts/new-worktree.sh)
 - [run-wrapper.sh](../../modules/profiles/local/host/run-wrapper.sh)
@@ -89,5 +89,5 @@ The intended landing shape is a workspace harness that multiple agents can use i
 ## Relevant constitutional and product docs
 
 - [engineering/SPECS.md](../../engineering/SPECS.md)
-- [ARCHITECTURE.md](../../ARCHITECTURE.md)
+- [ARCHITECTURE.md](../../engineering/ARCHITECTURE.md)
 - [AGENTS.md](../../AGENTS.md)

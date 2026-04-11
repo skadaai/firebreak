@@ -75,7 +75,7 @@ The intended landing shape is:
 ### Dependencies
 
 - [engineering/SPECS.md](../../engineering/SPECS.md)
-- [ARCHITECTURE.md](../../ARCHITECTURE.md)
+- [ARCHITECTURE.md](../../engineering/ARCHITECTURE.md)
 - [AGENTS.md](../../AGENTS.md)
 - [BRANDING.md](../../BRANDING.md)
 - [spec 007](../007-cli-and-naming-contract/SPEC.md)
@@ -89,6 +89,6 @@ The intended landing shape is:
 ## Relevant constitutional and product docs
 
 - [engineering/SPECS.md](../../engineering/SPECS.md)
-- [ARCHITECTURE.md](../../ARCHITECTURE.md)
+- [ARCHITECTURE.md](../../engineering/ARCHITECTURE.md)
 - [AGENTS.md](../../AGENTS.md)
 - [BRANDING.md](../../BRANDING.md)

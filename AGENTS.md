@@ -13,7 +13,7 @@ This repository is centered on a Nix flake plus reusable VM modules:
 - [`modules/packaged-tool/`](./modules/packaged-tool): shared helper layer for image-baked tool CLIs.
 - [`modules/codex/`](./modules/codex): Codex-specific overlay module.
 - [`modules/claude-code/`](./modules/claude-code): Claude Code-specific overlay module.
-- [`ARCHITECTURE.md`](./ARCHITECTURE.md): module-oriented structure and guidance for adding new tool workloads.
+- [`ARCHITECTURE.md`](./engineering/ARCHITECTURE.md): module-oriented structure and guidance for adding new tool workloads.
 - [`BRANDING.md`](./BRANDING.md): product naming, tagline, and public naming conventions.
 - [`engineering/TERMINOLOGY.md`](./engineering/TERMINOLOGY.md): canonical glossary for `tool`, `package`, `workload`, `worker`, and `state`.
 - [`UPSTREAM_REPOS.md`](./UPSTREAM_REPOS.md): preferred `ask_question` targets for the technologies used in this repository.

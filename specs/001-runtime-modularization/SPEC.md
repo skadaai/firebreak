@@ -66,7 +66,7 @@ The intended landing shape is a composition model where shared guest logic is re
 ### Dependencies
 
 - [engineering/SPECS.md](./engineering/SPECS.md)
-- [ARCHITECTURE.md](./ARCHITECTURE.md)
+- [ARCHITECTURE.md](./engineering/ARCHITECTURE.md)
 - [flake.nix](./flake.nix)
 - [module.nix](./modules/base/module.nix)
 
@@ -79,4 +79,4 @@ The intended landing shape is a composition model where shared guest logic is re
 ## Relevant constitutional and product docs
 
 - [engineering/SPECS.md](./engineering/SPECS.md)
-- [ARCHITECTURE.md](./ARCHITECTURE.md)
+- [ARCHITECTURE.md](./engineering/ARCHITECTURE.md)

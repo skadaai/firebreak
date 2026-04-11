@@ -142,7 +142,7 @@ The cache layer should be designed around the installables users actually hit:
 
 - [specs/017-runtime-v2/SPEC.md](../017-runtime-v2/SPEC.md)
 - [specs/020-minimal-boot-bases-and-environment-overlays/SPEC.md](../020-minimal-boot-bases-and-environment-overlays/SPEC.md)
-- [ARCHITECTURE.md](../../ARCHITECTURE.md)
+- [ARCHITECTURE.md](../../engineering/ARCHITECTURE.md)
 - [AGENTS.md](../../AGENTS.md)
 
 ### Risks

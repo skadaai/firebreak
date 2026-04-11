@@ -143,7 +143,7 @@ The intended landing shape is:
 ### Dependencies
 
 - [engineering/SPECS.md](../../engineering/SPECS.md)
-- [ARCHITECTURE.md](../../ARCHITECTURE.md)
+- [ARCHITECTURE.md](../../engineering/ARCHITECTURE.md)
 - [AGENTS.md](../../AGENTS.md)
 - [spec 005](../005-isolated-work-tasks/SPEC.md)
 - [spec 008](../008-single-local-package-mode/SPEC.md)
@@ -162,7 +162,7 @@ The intended landing shape is:
 ## Relevant constitutional and product docs
 
 - [engineering/SPECS.md](../../engineering/SPECS.md)
-- [ARCHITECTURE.md](../../ARCHITECTURE.md)
+- [ARCHITECTURE.md](../../engineering/ARCHITECTURE.md)
 - [AGENTS.md](../../AGENTS.md)
 - [README.md](../../README.md)
 - [UPSTREAM_REPOS.md](../../UPSTREAM_REPOS.md)

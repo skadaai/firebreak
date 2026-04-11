@@ -79,4 +79,4 @@ It will define a cloud execution profile over the shared guest runtime. The clou
 ## Relevant constitutional and product docs
 
 - [engineering/SPECS.md](./engineering/SPECS.md)
-- [ARCHITECTURE.md](./ARCHITECTURE.md)
+- [ARCHITECTURE.md](./engineering/ARCHITECTURE.md)

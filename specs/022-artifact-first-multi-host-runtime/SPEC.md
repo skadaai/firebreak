@@ -259,7 +259,7 @@ This means:
 - [spec 017](../017-runtime-v2/SPEC.md)
 - [spec 020](../020-minimal-boot-bases-and-environment-overlays/SPEC.md)
 - [spec 021](../021-public-cache-layer/SPEC.md)
-- [ARCHITECTURE.md](../../ARCHITECTURE.md)
+- [ARCHITECTURE.md](../../engineering/ARCHITECTURE.md)
 - [AGENTS.md](../../AGENTS.md)
 
 ### Risks

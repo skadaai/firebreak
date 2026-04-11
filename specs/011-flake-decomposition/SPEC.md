@@ -70,7 +70,7 @@ The intended landing shape is:
 ### Dependencies
 
 - [engineering/SPECS.md](../../engineering/SPECS.md)
-- [ARCHITECTURE.md](../../ARCHITECTURE.md)
+- [ARCHITECTURE.md](../../engineering/ARCHITECTURE.md)
 - [AGENTS.md](../../AGENTS.md)
 - current [flake.nix](../../flake.nix)
 
@@ -83,5 +83,5 @@ The intended landing shape is:
 ## Relevant constitutional and product docs
 
 - [engineering/SPECS.md](../../engineering/SPECS.md)
-- [ARCHITECTURE.md](../../ARCHITECTURE.md)
+- [ARCHITECTURE.md](../../engineering/ARCHITECTURE.md)
 - [AGENTS.md](../../AGENTS.md)

@@ -75,7 +75,7 @@ It defines the agent-facing control loop that sits on top of specs, isolated wor
 ### Dependencies
 
 - [engineering/SPECS.md](../../engineering/SPECS.md)
-- [ARCHITECTURE.md](../../ARCHITECTURE.md)
+- [ARCHITECTURE.md](../../engineering/ARCHITECTURE.md)
 - [spec 004](../004-autonomous-vm-validation/SPEC.md)
 - [spec 005](../005-isolated-work-tasks/SPEC.md)
 - [AGENTS.md](../../AGENTS.md)
@@ -89,5 +89,5 @@ It defines the agent-facing control loop that sits on top of specs, isolated wor
 ## Relevant constitutional and product docs
 
 - [engineering/SPECS.md](../../engineering/SPECS.md)
-- [ARCHITECTURE.md](../../ARCHITECTURE.md)
+- [ARCHITECTURE.md](../../engineering/ARCHITECTURE.md)
 - [AGENTS.md](../../AGENTS.md)

@@ -72,7 +72,7 @@ The harness belongs above the VM runtime boundary. It should consume Firebreak r
 ### Dependencies
 
 - [engineering/SPECS.md](../../engineering/SPECS.md)
-- [ARCHITECTURE.md](../../ARCHITECTURE.md)
+- [ARCHITECTURE.md](../../engineering/ARCHITECTURE.md)
 - [spec 001](../001-runtime-modularization/SPEC.md)
 - [spec 002](../002-cloud-execution-profile/SPEC.md)
 - [spec 003](../003-remote-job-host/SPEC.md)
@@ -89,5 +89,5 @@ The harness belongs above the VM runtime boundary. It should consume Firebreak r
 ## Relevant constitutional and product docs
 
 - [engineering/SPECS.md](../../engineering/SPECS.md)
-- [ARCHITECTURE.md](../../ARCHITECTURE.md)
+- [ARCHITECTURE.md](../../engineering/ARCHITECTURE.md)
 - [AGENTS.md](../../AGENTS.md)

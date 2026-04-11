@@ -156,7 +156,7 @@ When the environment identity is unchanged, Firebreak shall reuse the resolved e
 - [specs/017-runtime-v2/SPEC.md](../017-runtime-v2/SPEC.md)
 - [specs/018-warm-local-command-channel/SPEC.md](../018-warm-local-command-channel/SPEC.md)
 - [specs/019-rootless-local-network-facade/SPEC.md](../019-rootless-local-network-facade/SPEC.md)
-- [ARCHITECTURE.md](../../ARCHITECTURE.md)
+- [ARCHITECTURE.md](../../engineering/ARCHITECTURE.md)
 - [AGENTS.md](../../AGENTS.md)
 
 ### Risks

@@ -81,4 +81,4 @@ The intent is to prove the remote execution model on one host before adding broa
 ## Relevant constitutional and product docs
 
 - [engineering/SPECS.md](./engineering/SPECS.md)
-- [ARCHITECTURE.md](./ARCHITECTURE.md)
+- [ARCHITECTURE.md](./engineering/ARCHITECTURE.md)

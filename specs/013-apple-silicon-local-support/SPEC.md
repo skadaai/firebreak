@@ -91,7 +91,7 @@ The intended landing shape is:
 ### Dependencies
 
 - [engineering/SPECS.md](../../engineering/SPECS.md)
-- [ARCHITECTURE.md](../../ARCHITECTURE.md)
+- [ARCHITECTURE.md](../../engineering/ARCHITECTURE.md)
 - [AGENTS.md](../../AGENTS.md)
 - [spec 012](../012-linux-multi-arch-host-support/SPEC.md)
 - current [flake.nix](../../flake.nix)
@@ -109,7 +109,7 @@ The intended landing shape is:
 ## Relevant constitutional and product docs
 
 - [engineering/SPECS.md](../../engineering/SPECS.md)
-- [ARCHITECTURE.md](../../ARCHITECTURE.md)
+- [ARCHITECTURE.md](../../engineering/ARCHITECTURE.md)
 - [AGENTS.md](../../AGENTS.md)
 - [README.md](../../README.md)
 - [UPSTREAM_REPOS.md](../../UPSTREAM_REPOS.md)

@@ -317,7 +317,7 @@ It should not imply publication of a distinct full guest OS image unless a futur
 - [spec 016](../016-state-roots-and-credential-slots/SPEC.md)
 - [spec 020](../020-minimal-boot-bases-and-environment-overlays/SPEC.md)
 - [spec 022](../022-artifact-first-multi-host-runtime/SPEC.md)
-- [ARCHITECTURE.md](../../ARCHITECTURE.md)
+- [ARCHITECTURE.md](../../engineering/ARCHITECTURE.md)
 - [AGENTS.md](../../AGENTS.md)
 
 ### Risks

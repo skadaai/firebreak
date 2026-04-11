@@ -21,7 +21,7 @@ last_updated: 2026-03-23
 ## Dependencies
 
 - current package and check wiring in [flake.nix](../../flake.nix)
-- repository structure guidance in [ARCHITECTURE.md](../../ARCHITECTURE.md) and [AGENTS.md](../../AGENTS.md)
+- repository structure guidance in [ARCHITECTURE.md](../../engineering/ARCHITECTURE.md) and [AGENTS.md](../../AGENTS.md)
 
 ## Current status
 

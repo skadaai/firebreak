@@ -1,0 +1,6 @@
+interface:
+  display_name: "Manage Specs"
+  short_description: "Create and maintain repo specs"
+  default_prompt: "Use $manage-specs to create or amend repo specs, plans, status files, and acceptance files under the repository spec contract."
+policy:
+  allow_implicit_invocation: false

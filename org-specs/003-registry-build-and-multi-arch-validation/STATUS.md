@@ -1,0 +1,34 @@
+---
+status: active
+last_updated: 2026-04-12
+---
+
+# 003 Registry Build And Multi-Arch Validation Status
+
+## Current phase
+
+Design definition.
+
+## What is known now
+
+- public package builds should be Firebreak-owned and Firebreak-signed
+- guest artifacts, package-output builds, and host-runtime validation should remain distinct records
+- stable releases should fail closed on incomplete declared support matrices
+- Apple Silicon host validation should consume published Linux guest artifacts rather than depend on local Darwin Linux-guest construction
+
+## What remains open
+
+- the exact record schemas for build, validation, and release states
+- the first-wave public builder and validation matrix
+- public-state handling for transient infrastructure failures versus deterministic package failures
+
+## Sources of truth
+
+- this spec for the public build and validation contract
+- [../../specs/021-public-cache-layer/SPEC.md](../../specs/021-public-cache-layer/SPEC.md) for public cache expectations
+- [../../specs/022-artifact-first-multi-host-runtime/SPEC.md](../../specs/022-artifact-first-multi-host-runtime/SPEC.md) for artifact-first multi-host runtime rules
+- [../../specs/023-composable-workload-manifests/SPEC.md](../../specs/023-composable-workload-manifests/SPEC.md) for manifest-driven package composition
+
+## History
+
+- 2026-04-12: Created this cross-product spec to define trusted public building and multi-arch validation before registry and builder implementation begins.

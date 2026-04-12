@@ -1,0 +1,198 @@
+import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
+import crypto from "node:crypto"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import test from "node:test"
+import { fileURLToPath } from "node:url"
+
+const testFilePath = fileURLToPath(import.meta.url)
+const testDirectory = path.dirname(testFilePath)
+const registryRoot = path.resolve(testDirectory, "..")
+const registryBin = path.join(registryRoot, "bin", "firebreak-registry.js")
+
+const makeTempRoot = () => fs.mkdtempSync(path.join(os.tmpdir(), "firebreak-registry-test-"))
+
+const runRegistry = ({
+  args,
+  cwd = registryRoot,
+}) => spawnSync(process.execPath, [registryBin, ...args], {
+  cwd,
+  encoding: "utf8",
+})
+
+const createSigningKeys = (tmpRoot) => {
+  const keyPair = crypto.generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+  })
+
+  const privateKeyPath = path.join(tmpRoot, "author-private.pem")
+  const publicKeyPath = path.join(tmpRoot, "author-public.pem")
+  fs.writeFileSync(privateKeyPath, keyPair.privateKey.export({ format: "pem", type: "pkcs1" }))
+  fs.writeFileSync(publicKeyPath, keyPair.publicKey.export({ format: "pem", type: "pkcs1" }))
+
+  return {
+    privateKeyPath,
+    publicKeyPath,
+  }
+}
+
+const createPackageRoot = (tmpRoot, manifestOverrides = {}) => {
+  const packageRoot = path.join(tmpRoot, "package")
+  fs.mkdirSync(path.join(packageRoot, "src"), { recursive: true })
+  fs.writeFileSync(path.join(packageRoot, "firebreak.nix"), "{ }\n")
+  fs.writeFileSync(path.join(packageRoot, "README.md"), "# Example\n")
+  fs.writeFileSync(path.join(packageRoot, "src", "tool.sh"), "echo ok\n")
+  fs.mkdirSync(path.join(packageRoot, ".git"))
+
+  const manifest = {
+    package: "firebreak/codex",
+    version: "1.2.3",
+    description: "Codex package",
+    license: "MIT",
+    homepage: "https://example.com/codex",
+    repositoryUrl: "https://github.com/firebreak/codex",
+    commit: "abc123def456",
+    channel: "stable",
+    systems: ["x86_64-linux", "aarch64-linux"],
+    requiredCapabilities: ["interactive-console"],
+    source: {
+      include: [
+        "firebreak.nix",
+        "firebreak.publish.json",
+        "README.md",
+        "src",
+      ],
+    },
+    ...manifestOverrides,
+  }
+
+  fs.writeFileSync(path.join(packageRoot, "firebreak.publish.json"), `${JSON.stringify(manifest, null, 2)}\n`)
+  return packageRoot
+}
+
+test("publishes a package with explicit namespace ownership and inspectable provenance", () => {
+  const tmpRoot = makeTempRoot()
+  const stateRoot = path.join(tmpRoot, "state")
+  const packageRoot = createPackageRoot(tmpRoot)
+  const signingKeys = createSigningKeys(tmpRoot)
+
+  let result = runRegistry({
+    args: ["init", "--state-root", stateRoot],
+  })
+  assert.equal(result.status, 0)
+
+  result = runRegistry({
+    args: ["create-namespace", "--state-root", stateRoot, "--namespace", "firebreak", "--owner", "maintainer@example.com"],
+  })
+  assert.equal(result.status, 0)
+
+  result = runRegistry({
+    args: [
+      "publish",
+      "--state-root", stateRoot,
+      "--package-root", packageRoot,
+      "--author", "maintainer@example.com",
+      "--signing-key", signingKeys.privateKeyPath,
+      "--signing-key-id", "author-key",
+    ],
+  })
+
+  assert.equal(result.status, 0)
+  const publicationOutput = JSON.parse(result.stdout)
+  assert.equal(publicationOutput.packageVersionRecord.package, "firebreak/codex")
+  assert.match(publicationOutput.sourceRecord.sourceDigest, /^sha256:[a-f0-9]{64}$/)
+  assert.deepEqual(publicationOutput.sourceFiles, [
+    "README.md",
+    "firebreak.nix",
+    "firebreak.publish.json",
+    "src/tool.sh",
+  ])
+
+  result = runRegistry({
+    args: ["inspect", "--state-root", stateRoot, "firebreak/codex@1.2.3"],
+  })
+  assert.equal(result.status, 0)
+
+  const inspectedPublication = JSON.parse(result.stdout)
+  assert.equal(inspectedPublication.publicationRecord.author, "maintainer@example.com")
+
+  result = runRegistry({
+    args: ["list", "--state-root", stateRoot],
+  })
+  assert.equal(result.status, 0)
+  const packages = JSON.parse(result.stdout)
+  assert.equal(packages.length, 1)
+  assert.deepEqual(packages[0].versions, ["1.2.3"])
+})
+
+test("rejects publication when the author does not control the namespace", () => {
+  const tmpRoot = makeTempRoot()
+  const stateRoot = path.join(tmpRoot, "state")
+  const packageRoot = createPackageRoot(tmpRoot)
+  const signingKeys = createSigningKeys(tmpRoot)
+
+  let result = runRegistry({
+    args: ["init", "--state-root", stateRoot],
+  })
+  assert.equal(result.status, 0)
+
+  result = runRegistry({
+    args: ["create-namespace", "--state-root", stateRoot, "--namespace", "firebreak", "--owner", "owner@example.com"],
+  })
+  assert.equal(result.status, 0)
+
+  result = runRegistry({
+    args: [
+      "publish",
+      "--state-root", stateRoot,
+      "--package-root", packageRoot,
+      "--author", "other@example.com",
+      "--signing-key", signingKeys.privateKeyPath,
+      "--signing-key-id", "author-key",
+    ],
+  })
+
+  assert.notEqual(result.status, 0)
+  assert.match(result.stderr, /does not control namespace firebreak/)
+})
+
+test("rejects publication when the package recipe is missing from the source closure", () => {
+  const tmpRoot = makeTempRoot()
+  const stateRoot = path.join(tmpRoot, "state")
+  const packageRoot = createPackageRoot(tmpRoot, {
+    source: {
+      include: [
+        "firebreak.publish.json",
+        "README.md",
+        "src",
+      ],
+    },
+  })
+  const signingKeys = createSigningKeys(tmpRoot)
+
+  let result = runRegistry({
+    args: ["init", "--state-root", stateRoot],
+  })
+  assert.equal(result.status, 0)
+
+  result = runRegistry({
+    args: ["create-namespace", "--state-root", stateRoot, "--namespace", "firebreak", "--owner", "maintainer@example.com"],
+  })
+  assert.equal(result.status, 0)
+
+  result = runRegistry({
+    args: [
+      "publish",
+      "--state-root", stateRoot,
+      "--package-root", packageRoot,
+      "--author", "maintainer@example.com",
+      "--signing-key", signingKeys.privateKeyPath,
+      "--signing-key-id", "author-key",
+    ],
+  })
+
+  assert.notEqual(result.status, 0)
+  assert.match(result.stderr, /requires firebreak\.nix to be included/)
+})

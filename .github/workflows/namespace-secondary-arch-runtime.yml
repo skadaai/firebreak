@@ -135,7 +135,7 @@ jobs:
       - prepare-secondary-runtime-matrices
       - arm64-linux-kvm-probe
     if: >
-      matrix.package != '__skip__' &&
+      needs.prepare-secondary-runtime-matrices.outputs.arm64_linux_has_entries == 'true' &&
       (inputs.checkout_ref != '' ||
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' &&
@@ -283,7 +283,7 @@ jobs:
     name: arm64-darwin / ${{ matrix.package }} (${{ matrix.shape }})
     needs: prepare-secondary-runtime-matrices
     if: >
-      matrix.package != '__skip__' &&
+      needs.prepare-secondary-runtime-matrices.outputs.arm64_darwin_has_entries == 'true' &&
       (inputs.checkout_ref != '' ||
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' &&

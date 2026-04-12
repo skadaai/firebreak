@@ -286,6 +286,23 @@ test("lists published registry packages when FIREBREAK_REGISTRY_STATE_ROOT is se
   assert.equal(fs.existsSync(fakeNix.argsFile), false)
 })
 
+test("searches registry-backed workloads without invoking nix", () => {
+  const tmpRoot = makeTempRoot()
+  const fakeNix = makeFakeNixDir(tmpRoot)
+  const publishedPackage = publishReleasedPackage(path.join(tmpRoot, "published"))
+  const result = runLauncher({
+    args: ["search", "codex"],
+    env: {
+      FIREBREAK_REGISTRY_STATE_ROOT: publishedPackage.stateRoot,
+    },
+    pathEntries: [fakeNix.binDir, process.env.PATH],
+  })
+
+  assert.equal(result.status, 0)
+  assert.match(result.stdout, /firebreak\/codex/)
+  assert.equal(fs.existsSync(fakeNix.argsFile), false)
+})
+
 test("runs a published registry package through its released launch target", () => {
   const tmpRoot = makeTempRoot()
   const fakeNix = makeFakeNixDir(tmpRoot)

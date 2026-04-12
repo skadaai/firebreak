@@ -1,7 +1,7 @@
-const test = require("node:test")
-const assert = require("node:assert/strict")
+import assert from "node:assert/strict"
+import test from "node:test"
 
-const {
+import {
   classifyReference,
   formatPackageReference,
   parsePackageReference,
@@ -13,7 +13,7 @@ const {
   validatePublicArtifactRecord,
   validateReleaseRecord,
   validateSourceRecord,
-} = require("..")
+} from "../index.js"
 
 const digestA = `sha256:${"a".repeat(64)}`
 const digestB = `sha256:${"b".repeat(64)}`

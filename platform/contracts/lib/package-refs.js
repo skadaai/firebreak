@@ -1,6 +1,6 @@
-const {
+import {
   expectNonEmptyString,
-} = require("./assertions")
+} from "./assertions.js"
 
 const EXPLICIT_SOURCE_PREFIXES = [
   "github:",
@@ -22,7 +22,7 @@ const PATH_PREFIXES = [
 
 const PACKAGE_REF_PATTERN = /^(?<scope>[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)\/(?<name>[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?)(?:@(?<version>[^+]+))?(?:\+sha256:(?<digest>[a-f0-9]{64}))?$/u
 
-const classifyReference = (rawReference) => {
+export const classifyReference = (rawReference) => {
   const reference = expectNonEmptyString(rawReference, "reference")
 
   if (PATH_PREFIXES.some((prefix) => reference.startsWith(prefix))) {
@@ -57,7 +57,7 @@ const classifyReference = (rawReference) => {
   )
 }
 
-const parsePackageReference = (rawReference) => {
+export const parsePackageReference = (rawReference) => {
   const parsedReference = classifyReference(rawReference)
   if (parsedReference.kind !== "package") {
     throw new Error("reference is not a canonical Firebreak package reference")
@@ -66,7 +66,7 @@ const parsePackageReference = (rawReference) => {
   return parsedReference
 }
 
-const formatPackageReference = ({
+export const formatPackageReference = ({
   packageName,
   version = null,
   digest = null,
@@ -87,10 +87,4 @@ const formatPackageReference = ({
   }
 
   return reference
-}
-
-module.exports = {
-  classifyReference,
-  formatPackageReference,
-  parsePackageReference,
 }

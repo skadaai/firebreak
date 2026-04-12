@@ -1,6 +1,7 @@
 {
   "name": "@firebreak/platform-contracts",
   "version": "0.0.1",
+  "type": "module",
   "private": true,
   "description": "Shared cross-product contract library for Firebreak",
   "main": "./index.js",

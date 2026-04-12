@@ -1,17 +1,17 @@
-const {
+import {
   expectEnum,
   expectNonEmptyString,
   expectPlainObject,
   expectStringArray,
-} = require("./assertions")
-const {
+} from "./assertions.js"
+import {
   normalizeDigest,
-} = require("./publication-records")
-const {
+} from "./publication-records.js"
+import {
   parsePackageReference,
-} = require("./package-refs")
+} from "./package-refs.js"
 
-const validateGuestArtifactRecord = (value) => {
+export const validateGuestArtifactRecord = (value) => {
   expectPlainObject(value, "guestArtifactRecord")
 
   return {
@@ -23,7 +23,7 @@ const validateGuestArtifactRecord = (value) => {
   }
 }
 
-const validatePackageBuildRecord = (value) => {
+export const validatePackageBuildRecord = (value) => {
   expectPlainObject(value, "packageBuildRecord")
 
   return {
@@ -44,7 +44,7 @@ const validatePackageBuildRecord = (value) => {
   }
 }
 
-const validateHostValidationRecord = (value) => {
+export const validateHostValidationRecord = (value) => {
   expectPlainObject(value, "hostValidationRecord")
 
   return {
@@ -62,7 +62,7 @@ const validateHostValidationRecord = (value) => {
   }
 }
 
-const validateReleaseRecord = (value) => {
+export const validateReleaseRecord = (value) => {
   expectPlainObject(value, "releaseRecord")
 
   return {
@@ -73,11 +73,4 @@ const validateReleaseRecord = (value) => {
     missingSystems: expectStringArray(value.missingSystems || [], "releaseRecord.missingSystems"),
     failureReasons: expectStringArray(value.failureReasons || [], "releaseRecord.failureReasons"),
   }
-}
-
-module.exports = {
-  validateGuestArtifactRecord,
-  validateHostValidationRecord,
-  validatePackageBuildRecord,
-  validateReleaseRecord,
 }

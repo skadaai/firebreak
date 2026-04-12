@@ -1,9 +1,3 @@
-const packageRefs = require("./lib/package-refs")
-const publicationRecords = require("./lib/publication-records")
-const buildRecords = require("./lib/build-records")
-
-module.exports = {
-  ...packageRefs,
-  ...publicationRecords,
-  ...buildRecords,
-}
+export * from "./lib/package-refs.js"
+export * from "./lib/publication-records.js"
+export * from "./lib/build-records.js"

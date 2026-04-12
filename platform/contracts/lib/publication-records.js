@@ -1,20 +1,20 @@
-const {
+import {
   expectEnum,
   expectNonEmptyString,
   expectOptionalString,
   expectPlainObject,
   expectStringArray,
-} = require("./assertions")
-const {
+} from "./assertions.js"
+import {
   parsePackageReference,
-} = require("./package-refs")
+} from "./package-refs.js"
 
-const PUBLICATION_CHANNELS = [
+export const PUBLICATION_CHANNELS = [
   "stable",
   "preview",
 ]
 
-const normalizeDigest = (value, label) => {
+export const normalizeDigest = (value, label) => {
   const normalizedValue = expectNonEmptyString(value, label)
   if (!/^sha256:[a-f0-9]{64}$/u.test(normalizedValue)) {
     throw new Error(`${label} must use sha256:<64 hex chars>`)
@@ -32,7 +32,7 @@ const normalizeSignatureRecord = (value, label) => {
   }
 }
 
-const validatePackageVersionRecord = (value) => {
+export const validatePackageVersionRecord = (value) => {
   expectPlainObject(value, "packageVersionRecord")
 
   return {
@@ -45,7 +45,7 @@ const validatePackageVersionRecord = (value) => {
   }
 }
 
-const validateSourceRecord = (value) => {
+export const validateSourceRecord = (value) => {
   expectPlainObject(value, "sourceRecord")
 
   return {
@@ -60,7 +60,7 @@ const validateSourceRecord = (value) => {
   }
 }
 
-const validatePublicationRecord = (value) => {
+export const validatePublicationRecord = (value) => {
   expectPlainObject(value, "publicationRecord")
 
   return {
@@ -80,7 +80,7 @@ const validatePublicationRecord = (value) => {
   }
 }
 
-const validatePublicArtifactRecord = (value) => {
+export const validatePublicArtifactRecord = (value) => {
   expectPlainObject(value, "publicArtifactRecord")
 
   return {
@@ -102,13 +102,4 @@ const validatePublicArtifactRecord = (value) => {
     ),
     cacheUrl: expectOptionalString(value.cacheUrl, "publicArtifactRecord.cacheUrl"),
   }
-}
-
-module.exports = {
-  PUBLICATION_CHANNELS,
-  normalizeDigest,
-  validatePackageVersionRecord,
-  validatePublicationRecord,
-  validatePublicArtifactRecord,
-  validateSourceRecord,
 }

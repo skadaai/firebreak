@@ -7,13 +7,13 @@ Use these as shape references, not rigid templates.
 If the active workspace already belongs to the same spec line, keep working in it and avoid creating another checkout.
 
 ```sh
-dev-flow-workspace show --workspace-id spec-007-cli
+bash ./.agents/skills/dev-flow-workspace/scripts/dev-flow-workspace.sh show --workspace-id spec-007-cli
 ```
 
 ## Start A Workspace For A Different Spec
 
 ```sh
-dev-flow-workspace create \
+bash ./.agents/skills/dev-flow-workspace/scripts/dev-flow-workspace.sh create \
   --workspace-id spec-007-cli \
   --branch agent/spec-007-cli \
   --owner autonomous-operator
@@ -22,19 +22,19 @@ dev-flow-workspace create \
 ## Inspect A Workspace
 
 ```sh
-dev-flow-workspace show --workspace-id spec-007-cli
+bash ./.agents/skills/dev-flow-workspace/scripts/dev-flow-workspace.sh show --workspace-id spec-007-cli
 ```
 
 ## Run Validation
 
 ```sh
-dev-flow-validate run test-smoke-codex-version
+bash ./.agents/skills/dev-flow-validation/scripts/dev-flow-validate.sh run test-smoke-codex-version
 ```
 
 ## Run A Bounded Loop
 
 ```sh
-dev-flow-loop run \
+bash ./.agents/skills/dev-flow-change-loop/scripts/dev-flow-loop.sh run \
   --workspace-id spec-007-cli \
   --attempt-id rename-skill-surface \
   --spec specs/007-cli-and-naming-contract/SPEC.md \

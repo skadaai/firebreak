@@ -8,9 +8,6 @@
 {
   firebreak-internal-runner-codex = self.packages.${system}.firebreak-internal-runner-codex;
   firebreak-codex-system = localVmArtifacts.firebreak-codex.nixosConfiguration.config.system.build.toplevel;
-  dev-flow-test-smoke-loop = self.packages.${system}.dev-flow-test-smoke-loop;
-  dev-flow-test-smoke-validate = self.packages.${system}.dev-flow-test-smoke-validate;
-  dev-flow-test-smoke-workspace = self.packages.${system}.dev-flow-test-smoke-workspace;
   firebreak-test-smoke-codex = self.packages.${system}.firebreak-test-smoke-codex;
   firebreak-test-smoke-codex-version = self.packages.${system}.firebreak-test-smoke-codex-version;
   firebreak-test-smoke-codex-warm-reuse = self.packages.${system}.firebreak-test-smoke-codex-warm-reuse;

@@ -48,6 +48,29 @@ jobs:
       - name: Run flake checks
         run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' flake check ./products/runner --print-build-logs
 
+  dev-flow-tooling:
+    name: Dev-Flow Tooling
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run dev-flow validation smoke
+        run: bash products/runner/modules/base/tests/test-smoke-dev-flow-validate.sh
+
+      - name: Run dev-flow workspace smoke
+        run: bash products/runner/modules/base/tests/test-smoke-dev-flow-workspace.sh
+
+      - name: Run dev-flow loop smoke
+        run: bash products/runner/modules/base/tests/test-smoke-dev-flow-loop.sh
+
   hosted-smoke-tests:
     name: amd64 / ${{ matrix.package }}
     needs: prepare-hosted-smoke-matrix

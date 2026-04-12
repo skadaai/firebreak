@@ -84,6 +84,16 @@ load_workspace() {
   workspace_shared_root=$(cat "$workspace_state_root/shared-root")
 }
 
+resolve_workspace_script() {
+  repo_root=$(git rev-parse --show-toplevel 2>/dev/null || true)
+  workspace_script=$repo_root/.agents/skills/dev-flow-workspace/scripts/dev-flow-workspace.sh
+  if [ -z "$repo_root" ] || ! [ -f "$workspace_script" ]; then
+    echo "dev-flow-loop must run from inside the Firebreak repository" >&2
+    exit 1
+  fi
+  printf '%s\n' "$workspace_script"
+}
+
 emit_array() {
   list=$1
   first=1
@@ -243,6 +253,7 @@ enforce_policy() {
 
 run_validation_suites() {
   mkdir -p "$validation_dir"
+  workspace_script=$(resolve_workspace_script)
 
   for suite_name in $validation_suites; do
     validate_suite_name "$suite_name"
@@ -253,7 +264,7 @@ run_validation_suites() {
     while :; do
       check_runtime_budget
       set +e
-      suite_output=$(timeout "$remaining_runtime_secs" @WORKSPACE_BIN@ validate --workspace-id "$workspace_id" "$suite_name")
+      suite_output=$(timeout "$remaining_runtime_secs" bash "$workspace_script" validate --workspace-id "$workspace_id" "$suite_name")
       suite_status=$?
       set -e
 

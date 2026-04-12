@@ -1,8 +1,10 @@
 set -eu
 
 repo_root=$(git -C "$PWD" rev-parse --show-toplevel 2>/dev/null || true)
-if [ -z "$repo_root" ] || [ ! -f "$repo_root/flake.nix" ]; then
-  echo "run this smoke test from inside the Firebreak repository" >&2
+workspace_script=$repo_root/.agents/skills/dev-flow-workspace/scripts/dev-flow-workspace.sh
+loop_script=$repo_root/.agents/skills/dev-flow-change-loop/scripts/dev-flow-loop.sh
+if [ -z "$repo_root" ] || ! [ -f "$workspace_script" ] || ! [ -f "$loop_script" ] || ! [ -f "$repo_root/products/runner/flake.nix" ]; then
+  echo "run this loop smoke from inside the Firebreak monorepo" >&2
   exit 1
 fi
 
@@ -27,26 +29,31 @@ EOF
 state_dir=$loop_tmp_dir/workspaces
 workspace_root=$loop_tmp_dir/checkouts
 shared_root=$loop_tmp_dir
-run_flake=$repo_root/scripts/run-flake.sh
 branch_suffix=$(basename "$loop_tmp_dir" | tr '.' '-')
 spec_path=specs/006-bounded-autonomous-change-loop/SPEC.md
 
 workspace_cmd() {
-  DEV_FLOW_STATE_DIR="$state_dir" \
-    DEV_FLOW_WORKSPACE_ROOT="$workspace_root" \
-    DEV_FLOW_SHARED_ROOT="$shared_root" \
-    FIREBREAK_TMPDIR="$loop_tmp_dir/tmp" \
-    NIX_CONFIG="$nix_config" \
-    bash "$run_flake" run .#dev-flow-workspace -- "$@"
+  (
+    cd "$repo_root"
+    DEV_FLOW_STATE_DIR="$state_dir" \
+      DEV_FLOW_WORKSPACE_ROOT="$workspace_root" \
+      DEV_FLOW_SHARED_ROOT="$shared_root" \
+      FIREBREAK_TMPDIR="$loop_tmp_dir/tmp" \
+      NIX_CONFIG="$nix_config" \
+      bash "$workspace_script" "$@"
+  )
 }
 
 loop_cmd() {
-  DEV_FLOW_STATE_DIR="$state_dir" \
-    DEV_FLOW_WORKSPACE_ROOT="$workspace_root" \
-    DEV_FLOW_SHARED_ROOT="$shared_root" \
-    FIREBREAK_TMPDIR="$loop_tmp_dir/tmp" \
-    NIX_CONFIG="$nix_config" \
-    bash "$run_flake" run .#dev-flow-loop -- "$@"
+  (
+    cd "$repo_root"
+    DEV_FLOW_STATE_DIR="$state_dir" \
+      DEV_FLOW_WORKSPACE_ROOT="$workspace_root" \
+      DEV_FLOW_SHARED_ROOT="$shared_root" \
+      FIREBREAK_TMPDIR="$loop_tmp_dir/tmp" \
+      NIX_CONFIG="$nix_config" \
+      bash "$loop_script" "$@"
+  )
 }
 
 extract_json_field() {

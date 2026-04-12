@@ -22,7 +22,7 @@ Named suites:
   test-smoke-codex-warm-reuse
   test-smoke-claude-code
   test-smoke-port-publish-runtime
-@CLOUD_SUITE_USAGE@
+  test-smoke-cloud-job
 EOF
   exit 1
 }
@@ -132,7 +132,10 @@ case "$suite_name" in
   test-smoke-port-publish-runtime)
     suite_package="firebreak-test-smoke-port-publish-runtime"
     ;;
-@CLOUD_SUITE_CASE@
+  test-smoke-cloud-job)
+    suite_package="firebreak-test-smoke-cloud-job"
+    required_capability="full-guest-network"
+    ;;
   *)
     echo "unknown validation suite: $suite_name" >&2
     usage
@@ -191,13 +194,14 @@ elif [ "$required_capability" = "full-guest-network" ]; then
 fi
 
 repo_root=$(git rev-parse --show-toplevel 2>/dev/null || true)
-if [ -z "$repo_root" ] || ! [ -f "$repo_root/scripts/run-flake.sh" ]; then
+runner_root=$repo_root/products/runner
+if [ -z "$repo_root" ] || ! [ -f "$runner_root/scripts/run-flake.sh" ]; then
   echo "firebreak internal validate must run from inside the Firebreak repository" >&2
   exit 1
 fi
 
 if [ -n "$suite_package" ]; then
-  suite_command="bash $repo_root/scripts/run-flake.sh run .#$suite_package"
+  suite_command="bash $runner_root/scripts/run-flake.sh run ./products/runner#$suite_package"
 else
   suite_command="validation-fixture:$suite_name"
 fi
@@ -226,7 +230,7 @@ fi
 
 result="failed"
 set +e
-bash "$repo_root/scripts/run-flake.sh" run ".#$suite_package" >"$stdout_path" 2>"$stderr_path"
+bash "$runner_root/scripts/run-flake.sh" run "./products/runner#$suite_package" >"$stdout_path" 2>"$stderr_path"
 exit_code=$?
 set -e
 printf '%s\n' "$exit_code" >"$exit_code_path"

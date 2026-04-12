@@ -45,11 +45,11 @@ There is no separate application `src/` tree yet. Keep shared behavior in the ba
   Runs the lightweight host-side smoke test against the interactive Codex VM.
 - `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#firebreak`
   Runs the top-level Firebreak CLI with the human-facing surface.
-- `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#dev-flow-test-smoke-loop`
-  Runs the bounded autonomous change-loop smoke against the internal skill-owned dev-flow packages.
+- `bash ./products/runner/modules/base/tests/test-smoke-dev-flow-loop.sh`
+  Runs the bounded autonomous change-loop smoke against the internal skill-owned dev-flow scripts.
 - `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' flake check ./products/runner`
   Runs flake evaluation checks. Use this before submitting changes.
-- `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#dev-flow-loop -- run ...`
+- `bash ./.agents/skills/dev-flow-change-loop/scripts/dev-flow-loop.sh run ...`
   Runs the bounded development-flow loop against an existing isolated workspace, recording plan, policy, validation, review, and commit evidence.
 - GitHub Actions
   - `.github/workflows/github-fast-checks.yml` runs the hosted fail-fast checks.

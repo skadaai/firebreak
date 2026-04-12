@@ -80,16 +80,10 @@
             mkCloudHypervisorPortPublishSmokePackage
             mkPortPublishRuntimeSmokePackage
             mkFirebreakCliPackage
-            mkLoopPackage
-            mkLoopSmokePackage
             mkProjectConfigSmokePackage
             mkRunnerPackage
             mkSmokePackage
             mkValidationFixturePackage
-            mkWorkspacePackage
-            mkWorkspaceSmokePackage
-            mkValidationPackage
-            mkValidationSmokePackage
             mkWorkerFirebreakAttachSmokePackage
             mkWorkerClaudeVersionSmokePackage
             mkWorkerInteractiveClaudeDirectExitSmokePackage

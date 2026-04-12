@@ -351,41 +351,6 @@ EOF
       } ../../modules/profiles/cloud/tests/test-smoke-cloud-job.sh;
     };
 
-  mkValidationPackage = { name, includeCloudSuite ? true }:
-    let
-      cloudSuiteCase =
-        if includeCloudSuite then
-          ''
-  test-smoke-cloud-job)
-    suite_package="firebreak-test-smoke-cloud-job"
-    ;;
-''
-        else
-          "";
-    in
-    pkgs.writeShellApplication {
-      inherit name;
-      runtimeInputs = with pkgs; [
-        bash
-        coreutils
-        git
-        gnused
-        nix
-        sudo
-      ] ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [
-        iproute2
-        iptables
-      ];
-      text = renderTemplate {
-        "@CLOUD_SUITE_USAGE@" =
-          if includeCloudSuite then
-            "  test-smoke-cloud-job"
-          else
-            "";
-        "@CLOUD_SUITE_CASE@" = cloudSuiteCase;
-      } ../../../.agents/skills/dev-flow-validation/scripts/dev-flow-validate.sh;
-    };
-
   mkValidationFixturePackage = {
     name,
     message ? name,
@@ -444,31 +409,6 @@ EOF
       } ../../modules/base/tests/tool-warm-reuse-smoke.sh;
     };
 
-  mkValidationSmokePackage = { name, validatePackage }:
-    pkgs.writeShellApplication {
-      inherit name;
-      runtimeInputs = with pkgs; [
-        coreutils
-        gnused
-      ];
-      text = renderTemplate {
-        "@VALIDATE_BIN@" = "${self.packages.${system}.${validatePackage}}/bin/${validatePackage}";
-      } ../../modules/base/tests/test-smoke-dev-flow-validate.sh;
-    };
-
-  mkWorkspacePackage = { name }:
-    pkgs.writeShellApplication {
-      inherit name;
-      runtimeInputs = with pkgs; [
-        bash
-        coreutils
-        git
-        gnused
-        nix
-      ];
-      text = builtins.readFile ../../../.agents/skills/dev-flow-workspace/scripts/dev-flow-workspace.sh;
-    };
-
   mkWorkerPackage = { name }:
     pkgs.writeShellApplication {
       inherit name;
@@ -485,20 +425,6 @@ EOF
         export FIREBREAK_LIBEXEC_DIR='${mkFirebreakLibexecPackage}/libexec'
         exec bash "$FIREBREAK_LIBEXEC_DIR/firebreak-worker.sh" "$@"
       '';
-    };
-
-  mkWorkspaceSmokePackage = { name }:
-    pkgs.writeShellApplication {
-      inherit name;
-      runtimeInputs = with pkgs; [
-        bash
-        coreutils
-        findutils
-        git
-        gnugrep
-        gnused
-      ];
-      text = builtins.readFile ../../modules/base/tests/test-smoke-dev-flow-workspace.sh;
     };
 
   mkWorkerSmokePackage = { name, workerPackage }:
@@ -690,33 +616,6 @@ EOF
         "@BRIDGE_VM_BIN@" = "${bridgeVm.package}/bin/firebreak-worker-guest-bridge-smoke-vm";
         "@REPO_ROOT@" = builtins.toString ../../.;
       } ../../modules/base/tests/test-smoke-worker-guest-bridge-interactive.sh;
-    };
-
-  mkLoopPackage = { name, workspacePackage }:
-    pkgs.writeShellApplication {
-      inherit name;
-      runtimeInputs = with pkgs; [
-        coreutils
-        git
-        gnugrep
-        gnused
-      ];
-      text = renderTemplate {
-        "@WORKSPACE_BIN@" = "${self.packages.${system}.${workspacePackage}}/bin/${workspacePackage}";
-      } ../../../.agents/skills/dev-flow-change-loop/scripts/dev-flow-loop.sh;
-    };
-
-  mkLoopSmokePackage = { name }:
-    writeUncheckedShellApplication {
-      inherit name;
-      runtimeInputs = with pkgs; [
-        bash
-        coreutils
-        git
-        gnugrep
-        gnused
-      ];
-      text = builtins.readFile ../../modules/base/tests/test-smoke-dev-flow-loop.sh;
     };
 
   mkFirebreakCliPackage = {

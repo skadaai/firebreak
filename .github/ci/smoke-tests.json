@@ -152,22 +152,6 @@
       }
     },
     {
-      "package": "dev-flow-test-smoke-validate",
-      "supportedSystems": ["x86_64-linux", "aarch64-linux", "aarch64-darwin"],
-      "features": {
-        "virtualization": false,
-        "secondaryArchRepresentative": false
-      }
-    },
-    {
-      "package": "dev-flow-test-smoke-workspace",
-      "supportedSystems": ["x86_64-linux", "aarch64-linux", "aarch64-darwin"],
-      "features": {
-        "virtualization": false,
-        "secondaryArchRepresentative": false
-      }
-    },
-    {
       "package": "firebreak-test-smoke-worker",
       "supportedSystems": ["x86_64-linux", "aarch64-linux", "aarch64-darwin"],
       "features": {
@@ -253,14 +237,6 @@
       "shapeBySystem": {
         "x86_64-linux": "2x4",
         "aarch64-linux": "2x4"
-      }
-    },
-    {
-      "package": "dev-flow-test-smoke-loop",
-      "supportedSystems": ["x86_64-linux", "aarch64-linux", "aarch64-darwin"],
-      "features": {
-        "virtualization": false,
-        "secondaryArchRepresentative": false
       }
     }
   ]

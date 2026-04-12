@@ -44,8 +44,16 @@ case "$flake_ref" in
   .#*)
     flake_ref="path:$src_dir#${flake_ref#.\#}"
     ;;
+  ./*#*)
+    flake_path=${flake_ref%%#*}
+    flake_attr=${flake_ref#*#}
+    flake_ref="path:$src_dir/${flake_path#./}#${flake_attr}"
+    ;;
   .)
     flake_ref="path:$src_dir"
+    ;;
+  ./*)
+    flake_ref="path:$src_dir/${flake_ref#./}"
     ;;
 esac
 

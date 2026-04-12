@@ -30,7 +30,7 @@ Use this skill after `dev-flow-spec-driving` identifies the owning spec or maint
 2. If the current workspace already belongs to that spec, reuse it for sequential work.
 3. If the work moves to a different spec or unrelated maintenance line, create or resume a separate workspace before substantial edits.
 4. Name the workspace and branch consistently. See [../dev-flow-autonomous-flow/references/naming.md](../dev-flow-autonomous-flow/references/naming.md).
-5. Use `dev-flow-workspace ...` or the skill-owned script under `scripts/` to create, inspect, or close the workspace.
+5. Use `bash ./.agents/skills/dev-flow-workspace/scripts/dev-flow-workspace.sh ...` to create, inspect, or close the workspace.
 6. Do code changes, validation, and review only inside that workspace checkout.
 7. Use workspace-owned VM state, validation artifacts, and review artifacts.
 8. Close the workspace with a real disposition when that line of work is done or parked.

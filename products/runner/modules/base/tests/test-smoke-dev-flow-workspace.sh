@@ -1,8 +1,9 @@
 set -eu
 
 repo_root=$(git -C "$PWD" rev-parse --show-toplevel 2>/dev/null || true)
-if [ -z "$repo_root" ] || [ ! -f "$repo_root/flake.nix" ]; then
-  echo "run this smoke test from inside the Firebreak repository" >&2
+workspace_script=$repo_root/.agents/skills/dev-flow-workspace/scripts/dev-flow-workspace.sh
+if [ -z "$repo_root" ] || ! [ -f "$workspace_script" ] || ! [ -f "$repo_root/products/runner/flake.nix" ]; then
+  echo "run this workspace smoke from inside the Firebreak monorepo" >&2
   exit 1
 fi
 
@@ -20,15 +21,17 @@ trap 'rm -rf "$workspace_tmp_dir"' EXIT INT TERM
 state_dir=$workspace_tmp_dir/workspaces
 workspace_root=$workspace_tmp_dir/checkouts
 shared_root=$workspace_tmp_dir
-run_flake=$repo_root/scripts/run-flake.sh
 branch_suffix=$(basename "$workspace_tmp_dir" | tr '.' '-')
 
 workspace_cmd() {
-  DEV_FLOW_STATE_DIR="$state_dir" \
-    DEV_FLOW_WORKSPACE_ROOT="$workspace_root" \
-    DEV_FLOW_SHARED_ROOT="$shared_root" \
-    FIREBREAK_TMPDIR="$workspace_tmp_dir/tmp" \
-    bash "$run_flake" run .#dev-flow-workspace -- "$@"
+  (
+    cd "$repo_root"
+    DEV_FLOW_STATE_DIR="$state_dir" \
+      DEV_FLOW_WORKSPACE_ROOT="$workspace_root" \
+      DEV_FLOW_SHARED_ROOT="$shared_root" \
+      FIREBREAK_TMPDIR="$workspace_tmp_dir/tmp" \
+      bash "$workspace_script" "$@"
+  )
 }
 
 extract_json_field() {

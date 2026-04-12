@@ -28,12 +28,12 @@ firebreak run claude-code -- --help
 
 ## Internal Dev-Flow Tooling
 
-The development-flow command family is internal. Its implementations now live under the matching `.agents/skills/*/scripts/` directories and the runner exposes them as internal Nix packages.
+The development-flow command family is internal. Its implementations live under the matching `.agents/skills/*/scripts/` directories and run directly from there.
 
 ```sh
-nix run .#dev-flow-workspace -- create --workspace-id spec-005-main --branch dev-flow/spec-005-main
-nix run .#dev-flow-validate -- run test-smoke-codex
-nix run .#dev-flow-loop -- run --workspace-id spec-005-main --spec specs/005-isolated-work-tasks/SPEC.md --plan "..." --validation-suite test-smoke-codex-version
+bash ./.agents/skills/dev-flow-workspace/scripts/dev-flow-workspace.sh create --workspace-id spec-005-main --branch dev-flow/spec-005-main
+bash ./.agents/skills/dev-flow-validation/scripts/dev-flow-validate.sh run test-smoke-codex
+bash ./.agents/skills/dev-flow-change-loop/scripts/dev-flow-loop.sh run --workspace-id spec-005-main --spec specs/005-isolated-work-tasks/SPEC.md --plan "..." --validation-suite test-smoke-codex-version
 ```
 
 Use one workspace per spec line. Reuse that workspace for sequential work on the same spec, and start a new workspace when the work moves to a different spec or unrelated maintenance line.

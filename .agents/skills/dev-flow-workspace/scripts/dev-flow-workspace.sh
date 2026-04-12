@@ -75,6 +75,16 @@ require_flag_value() {
   printf '%s\n' "$flag_value"
 }
 
+resolve_runner_root() {
+  repo_root=$1
+  runner_root=$repo_root/products/runner
+  if ! [ -f "$runner_root/flake.nix" ] || ! [ -f "$runner_root/scripts/new-worktree.sh" ]; then
+    echo "workspace tooling requires the monorepo runner product under products/runner" >&2
+    exit 1
+  fi
+  printf '%s\n' "$runner_root"
+}
+
 workspace_sync_is_excluded_path() {
   case "$1" in
     .codex|.codex/*|.claude|.claude/*|.direnv|.direnv/*|.agent-sandbox.env|result|result/*|*.img|*.socket)
@@ -336,10 +346,11 @@ create_workspace() {
   require_absolute_dir "$shared_root" "workspace shared root"
 
   repo_root=$(git rev-parse --show-toplevel 2>/dev/null || true)
-  if [ -z "$repo_root" ] || ! [ -f "$repo_root/flake.nix" ]; then
+  if [ -z "$repo_root" ]; then
     echo "workspace creation must run from inside the Firebreak repository" >&2
     exit 1
   fi
+  runner_root=$(resolve_runner_root "$repo_root")
   require_primary_checkout "$repo_root"
 
   if [ -z "$base_ref" ]; then
@@ -389,10 +400,10 @@ create_workspace() {
   trap 'rollback_workspace_creation' EXIT INT TERM
 
   DEV_FLOW_STATE_DIR="$state_dir" \
-    DEV_FLOW_WORKSPACE_ROOT="$workspace_root" \
-    DEV_FLOW_SHARED_ROOT="$workspace_shared_root" \
-    DEV_FLOW_BASE_REF="$base_ref" \
-    "$repo_root/scripts/new-worktree.sh" "$branch" "$workspace_id" >/dev/null
+  DEV_FLOW_WORKSPACE_ROOT="$workspace_root" \
+  DEV_FLOW_SHARED_ROOT="$workspace_shared_root" \
+  DEV_FLOW_BASE_REF="$base_ref" \
+    "$runner_root/scripts/new-worktree.sh" "$branch" "$workspace_id" >/dev/null
   worktree_registered=1
   sync_primary_checkout_to_workspace "$repo_root" "$workspace_path"
 
@@ -486,9 +497,9 @@ validate_workspace() {
   workspace_cloud_state_dir=$cloud_state_root/$suite_runtime_id
   mkdir -p "$validation_state_dir" "$workspace_tmp_dir" "$workspace_vm_state_dir" "$workspace_cloud_state_dir" "$artifact_root"
 
-  run_flake_script=$workspace_path/scripts/run-flake.sh
-  if ! [ -f "$run_flake_script" ]; then
-    echo "workspace checkout is missing the flake helper: $run_flake_script" >&2
+  validation_script=$workspace_path/.agents/skills/dev-flow-validation/scripts/dev-flow-validate.sh
+  if ! [ -f "$validation_script" ]; then
+    echo "workspace checkout is missing the validation script: $validation_script" >&2
     exit 1
   fi
 
@@ -502,7 +513,7 @@ validate_workspace() {
       FIREBREAK_STATE_DIR="$workspace_cloud_state_dir" \
       FIREBREAK_TMPDIR="$workspace_tmp_dir" \
       FIREBREAK_DEBUG_KEEP_RUNTIME=1 \
-      bash "$run_flake_script" run .#dev-flow-validate -- run "$suite_name" --state-dir "$validation_state_dir"
+      bash "$validation_script" run "$suite_name" --state-dir "$validation_state_dir"
   )
   validation_status=$?
   set -e

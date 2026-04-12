@@ -19,16 +19,10 @@
   mkCloudHypervisorPortPublishSmokePackage,
   mkPortPublishRuntimeSmokePackage,
   mkFirebreakCliPackage,
-  mkLoopPackage,
-  mkLoopSmokePackage,
   mkProjectConfigSmokePackage,
   mkRunnerPackage,
   mkSmokePackage,
   mkValidationFixturePackage,
-  mkWorkspacePackage,
-  mkWorkspaceSmokePackage,
-  mkValidationPackage,
-  mkValidationSmokePackage,
   mkWorkerFirebreakAttachSmokePackage,
   mkWorkerClaudeVersionSmokePackage,
   mkWorkerInteractiveClaudeDirectExitSmokePackage,
@@ -166,24 +160,6 @@ in
     message = "validation fixture passed";
   };
 
-  dev-flow-validate = mkValidationPackage {
-    name = "dev-flow-validate";
-    includeCloudSuite = hostIsLinux;
-  };
-
-  dev-flow-test-smoke-validate = mkValidationSmokePackage {
-    name = "dev-flow-test-smoke-validate";
-    validatePackage = "dev-flow-validate";
-  };
-
-  dev-flow-workspace = mkWorkspacePackage {
-    name = "dev-flow-workspace";
-  };
-
-  dev-flow-test-smoke-workspace = mkWorkspaceSmokePackage {
-    name = "dev-flow-test-smoke-workspace";
-  };
-
   firebreak-worker = mkWorkerPackage {
     name = "firebreak-worker";
   };
@@ -224,15 +200,6 @@ in
 
   firebreak-test-smoke-worker-guest-bridge-interactive = mkWorkerGuestBridgeInteractiveSmokePackage {
     name = "firebreak-test-smoke-worker-guest-bridge-interactive";
-  };
-
-  dev-flow-loop = mkLoopPackage {
-    name = "dev-flow-loop";
-    workspacePackage = "dev-flow-workspace";
-  };
-
-  dev-flow-test-smoke-loop = mkLoopSmokePackage {
-    name = "dev-flow-test-smoke-loop";
   };
 
   firebreak = mkFirebreakCliPackage {

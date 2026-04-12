@@ -1,5 +1,12 @@
 set -eu
 
+repo_root=$(git -C "$PWD" rev-parse --show-toplevel 2>/dev/null || true)
+validate_script=$repo_root/.agents/skills/dev-flow-validation/scripts/dev-flow-validate.sh
+if [ -z "$repo_root" ] || ! [ -f "$validate_script" ] || ! [ -f "$repo_root/products/runner/flake.nix" ]; then
+  echo "run this validation smoke from inside the Firebreak monorepo" >&2
+  exit 1
+fi
+
 dev_flow_tmp_root=${FIREBREAK_TMPDIR:-${XDG_CACHE_HOME:-${HOME:-${TMPDIR:-/tmp}}/.cache}/firebreak_dev-flow/tmp}
 mkdir -p "$dev_flow_tmp_root"
 state_dir=$(mktemp -d "$dev_flow_tmp_root/test-smoke-dev-flow-validate-state.XXXXXX")
@@ -7,7 +14,10 @@ blocked_state_dir=$(mktemp -d "$dev_flow_tmp_root/test-smoke-dev-flow-validate-b
 trap 'rm -rf "$state_dir" "$blocked_state_dir"' EXIT INT TERM
 
 validation_cmd() {
-  @VALIDATE_BIN@ run --state-dir "$state_dir" "$@"
+  (
+    cd "$repo_root"
+    bash "$validate_script" run --state-dir "$state_dir" "$@"
+  )
 }
 
 summary_output=$(validation_cmd test-fixture-validation-pass)
@@ -32,8 +42,9 @@ if ! grep -q '"stdout_path": "' "$summary_path"; then
 fi
 
 blocked_output=$(
-    DEV_FLOW_VALIDATION_STATE_DIR="$blocked_state_dir" \
-    @VALIDATE_BIN@ run test-fixture-validation-blocked
+  cd "$repo_root"
+  DEV_FLOW_VALIDATION_STATE_DIR="$blocked_state_dir" \
+    bash "$validate_script" run test-fixture-validation-blocked
 )
 
 blocked_summary_path=$(printf '%s\n' "$blocked_output" | sed -n 's/.*"run_dir": "\([^"]*\)".*/\1\/summary.json/p' | head -n 1)

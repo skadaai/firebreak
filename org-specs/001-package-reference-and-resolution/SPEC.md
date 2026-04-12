@@ -176,8 +176,8 @@ When a user resolves a floating selector, the system should record:
 
 ### Dependencies
 
-- [../../specs/022-artifact-first-multi-host-runtime/SPEC.md](../../specs/022-artifact-first-multi-host-runtime/SPEC.md)
-- [../../specs/023-composable-workload-manifests/SPEC.md](../../specs/023-composable-workload-manifests/SPEC.md)
+- [../../products/runner/specs/022-artifact-first-multi-host-runtime/SPEC.md](../../products/runner/specs/022-artifact-first-multi-host-runtime/SPEC.md)
+- [../../products/runner/specs/023-composable-workload-manifests/SPEC.md](../../products/runner/specs/023-composable-workload-manifests/SPEC.md)
 - [../../engineering/TERMINOLOGY.md](../../engineering/TERMINOLOGY.md)
 
 ### Risks

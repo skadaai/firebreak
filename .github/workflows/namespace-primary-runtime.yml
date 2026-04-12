@@ -1,6 +1,6 @@
 name: Firebreak Namespace Primary Runtime
 # Run the full paid x86_64-linux runtime matrix only after GitHub fast checks pass.
-# Policy source: guides/ci-multi-arch-testing.md
+# Policy source: products/runner/guides/ci-multi-arch-testing.md
 
 on:
   workflow_run:
@@ -82,7 +82,7 @@ jobs:
             system-features = nixos-test benchmark big-parallel kvm
 
       - name: Run primary runtime smoke test
-        run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run .#${{ matrix.package }}
+        run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#${{ matrix.package }}
 
       - name: Upload primary runtime artifacts on failure
         if: failure()

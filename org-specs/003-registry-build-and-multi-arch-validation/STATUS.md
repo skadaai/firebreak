@@ -25,9 +25,9 @@ Design definition.
 ## Sources of truth
 
 - this spec for the public build and validation contract
-- [../../specs/021-public-cache-layer/SPEC.md](../../specs/021-public-cache-layer/SPEC.md) for public cache expectations
-- [../../specs/022-artifact-first-multi-host-runtime/SPEC.md](../../specs/022-artifact-first-multi-host-runtime/SPEC.md) for artifact-first multi-host runtime rules
-- [../../specs/023-composable-workload-manifests/SPEC.md](../../specs/023-composable-workload-manifests/SPEC.md) for manifest-driven package composition
+- [../../products/runner/specs/021-public-cache-layer/SPEC.md](../../products/runner/specs/021-public-cache-layer/SPEC.md) for public cache expectations
+- [../../products/runner/specs/022-artifact-first-multi-host-runtime/SPEC.md](../../products/runner/specs/022-artifact-first-multi-host-runtime/SPEC.md) for artifact-first multi-host runtime rules
+- [../../products/runner/specs/023-composable-workload-manifests/SPEC.md](../../products/runner/specs/023-composable-workload-manifests/SPEC.md) for manifest-driven package composition
 
 ## History
 

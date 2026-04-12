@@ -1,6 +1,6 @@
 name: Firebreak Namespace Secondary Arch Runtime
 # Run representative paid runtime checks on secondary architectures only after the primary Namespace runtime gate passes.
-# Policy source: guides/ci-multi-arch-testing.md
+# Policy source: products/runner/guides/ci-multi-arch-testing.md
 
 on:
   workflow_run:
@@ -206,7 +206,7 @@ jobs:
           node-version: '20'
 
       - name: Run arm64-linux representative runtime coverage
-        run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run .#${{ matrix.package }}
+        run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#${{ matrix.package }}
 
       - name: Upload arm64-linux artifacts on failure
         if: failure()
@@ -275,10 +275,10 @@ jobs:
 
       - name: Verify Apple Silicon package exports
         run: |
-          nix --accept-flake-config --extra-experimental-features 'nix-command flakes' eval .#packages.aarch64-darwin.firebreak.name --raw
-          nix --accept-flake-config --extra-experimental-features 'nix-command flakes' eval .#packages.aarch64-darwin.firebreak-codex.name --raw
-          nix --accept-flake-config --extra-experimental-features 'nix-command flakes' eval .#packages.aarch64-darwin.firebreak-claude-code.name --raw
-          nix --accept-flake-config --extra-experimental-features 'nix-command flakes' eval .#checks.aarch64-darwin.firebreak-codex-system.drvPath --raw
+          nix --accept-flake-config --extra-experimental-features 'nix-command flakes' eval ./products/runner#packages.aarch64-darwin.firebreak.name --raw
+          nix --accept-flake-config --extra-experimental-features 'nix-command flakes' eval ./products/runner#packages.aarch64-darwin.firebreak-codex.name --raw
+          nix --accept-flake-config --extra-experimental-features 'nix-command flakes' eval ./products/runner#packages.aarch64-darwin.firebreak-claude-code.name --raw
+          nix --accept-flake-config --extra-experimental-features 'nix-command flakes' eval ./products/runner#checks.aarch64-darwin.firebreak-codex-system.drvPath --raw
 
       - name: Set up Node for launcher smoke
         if: matrix.package == 'firebreak-test-smoke-npx-launcher'
@@ -287,4 +287,4 @@ jobs:
           node-version: '20'
 
       - name: Run arm64-darwin representative vfkit coverage
-        run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run .#${{ matrix.package }}
+        run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#${{ matrix.package }}

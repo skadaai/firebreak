@@ -144,9 +144,9 @@ Prerelease channels may expose incomplete matrices, but the missing systems and 
 ### Dependencies
 
 - [../002-publication-and-provenance/SPEC.md](../002-publication-and-provenance/SPEC.md)
-- [../../specs/021-public-cache-layer/SPEC.md](../../specs/021-public-cache-layer/SPEC.md)
-- [../../specs/022-artifact-first-multi-host-runtime/SPEC.md](../../specs/022-artifact-first-multi-host-runtime/SPEC.md)
-- [../../specs/023-composable-workload-manifests/SPEC.md](../../specs/023-composable-workload-manifests/SPEC.md)
+- [../../products/runner/specs/021-public-cache-layer/SPEC.md](../../products/runner/specs/021-public-cache-layer/SPEC.md)
+- [../../products/runner/specs/022-artifact-first-multi-host-runtime/SPEC.md](../../products/runner/specs/022-artifact-first-multi-host-runtime/SPEC.md)
+- [../../products/runner/specs/023-composable-workload-manifests/SPEC.md](../../products/runner/specs/023-composable-workload-manifests/SPEC.md)
 
 ### Risks
 

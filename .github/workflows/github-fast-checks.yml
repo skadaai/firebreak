@@ -1,6 +1,6 @@
 name: Firebreak GitHub Fast Checks
 # Run only cheap GitHub-hosted checks before any Namespace runtime jobs.
-# Policy source: guides/ci-multi-arch-testing.md
+# Policy source: products/runner/guides/ci-multi-arch-testing.md
 
 on:
   pull_request:
@@ -46,7 +46,7 @@ jobs:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run flake checks
-        run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' flake check --print-build-logs
+        run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' flake check ./products/runner --print-build-logs
 
   hosted-smoke-tests:
     name: amd64 / ${{ matrix.package }}
@@ -73,7 +73,7 @@ jobs:
           node-version: '20'
 
       - name: Run hosted smoke test
-        run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run .#${{ matrix.package }}
+        run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#${{ matrix.package }}
 
       - name: Upload hosted smoke artifacts on failure
         if: failure()

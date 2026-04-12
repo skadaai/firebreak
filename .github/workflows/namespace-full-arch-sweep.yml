@@ -1,7 +1,7 @@
 name: Firebreak Namespace Full Arch Sweep
 # Run the broadest practical smoke surface across every supported host arch.
 # This is intentionally scheduled outside the pull-request gate.
-# Policy source: guides/ci-multi-arch-testing.md
+# Policy source: products/runner/guides/ci-multi-arch-testing.md
 
 on:
   schedule:
@@ -132,7 +132,7 @@ jobs:
           node-version: '20'
 
       - name: Run amd64-linux full smoke sweep
-        run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run .#${{ matrix.package }}
+        run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#${{ matrix.package }}
 
       - name: Upload amd64-linux sweep artifacts on failure
         if: failure()
@@ -230,7 +230,7 @@ jobs:
           node-version: '20'
 
       - name: Run arm64-linux full smoke sweep
-        run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run .#${{ matrix.package }}
+        run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#${{ matrix.package }}
 
       - name: Upload arm64-linux sweep artifacts on failure
         if: failure()
@@ -287,10 +287,10 @@ jobs:
 
       - name: Verify Apple Silicon package exports
         run: |
-          nix --accept-flake-config --extra-experimental-features 'nix-command flakes' eval .#packages.aarch64-darwin.firebreak.name --raw
-          nix --accept-flake-config --extra-experimental-features 'nix-command flakes' eval .#packages.aarch64-darwin.firebreak-codex.name --raw
-          nix --accept-flake-config --extra-experimental-features 'nix-command flakes' eval .#packages.aarch64-darwin.firebreak-claude-code.name --raw
-          nix --accept-flake-config --extra-experimental-features 'nix-command flakes' eval .#checks.aarch64-darwin.firebreak-codex-system.drvPath --raw
+          nix --accept-flake-config --extra-experimental-features 'nix-command flakes' eval ./products/runner#packages.aarch64-darwin.firebreak.name --raw
+          nix --accept-flake-config --extra-experimental-features 'nix-command flakes' eval ./products/runner#packages.aarch64-darwin.firebreak-codex.name --raw
+          nix --accept-flake-config --extra-experimental-features 'nix-command flakes' eval ./products/runner#packages.aarch64-darwin.firebreak-claude-code.name --raw
+          nix --accept-flake-config --extra-experimental-features 'nix-command flakes' eval ./products/runner#checks.aarch64-darwin.firebreak-codex-system.drvPath --raw
 
       - name: Set up Node for launcher smoke
         if: matrix.package == 'firebreak-test-smoke-npx-launcher'
@@ -299,4 +299,4 @@ jobs:
           node-version: '20'
 
       - name: Run arm64-darwin full smoke sweep
-        run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run .#${{ matrix.package }}
+        run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#${{ matrix.package }}

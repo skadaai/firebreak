@@ -169,8 +169,8 @@ Yanking should:
 ### Dependencies
 
 - [../001-package-reference-and-resolution/SPEC.md](../001-package-reference-and-resolution/SPEC.md)
-- [../../specs/021-public-cache-layer/SPEC.md](../../specs/021-public-cache-layer/SPEC.md)
-- [../../specs/023-composable-workload-manifests/SPEC.md](../../specs/023-composable-workload-manifests/SPEC.md)
+- [../../products/runner/specs/021-public-cache-layer/SPEC.md](../../products/runner/specs/021-public-cache-layer/SPEC.md)
+- [../../products/runner/specs/023-composable-workload-manifests/SPEC.md](../../products/runner/specs/023-composable-workload-manifests/SPEC.md)
 
 ### Risks
 

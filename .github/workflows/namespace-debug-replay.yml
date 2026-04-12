@@ -65,7 +65,7 @@ jobs:
           node-version: '20'
 
       - name: Run replay package
-        run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run .#${{ inputs.package }}
+        run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#${{ inputs.package }}
 
       - name: Upload replay artifacts on failure
         if: failure()
@@ -163,7 +163,7 @@ jobs:
           node-version: '20'
 
       - name: Run replay package
-        run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run .#${{ inputs.package }}
+        run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#${{ inputs.package }}
 
       - name: Upload replay artifacts on failure
         if: failure()
@@ -215,7 +215,7 @@ jobs:
           node-version: '20'
 
       - name: Run replay package
-        run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run .#${{ inputs.package }}
+        run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#${{ inputs.package }}
 
       - name: Upload replay artifacts on failure
         if: failure()

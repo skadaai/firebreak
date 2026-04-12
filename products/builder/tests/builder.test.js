@@ -26,6 +26,7 @@ const runBuilder = (args) => spawnSync(process.execPath, [builderBin, ...args], 
 })
 
 const createSigningKeys = (tmpRoot, prefix) => {
+  fs.mkdirSync(tmpRoot, { recursive: true })
   const keyPair = crypto.generateKeyPairSync("rsa", {
     modulusLength: 2048,
   })
@@ -71,7 +72,13 @@ const createPackageRoot = (tmpRoot) => {
 const publishPackage = ({ stateRoot, packageRoot, authorKey }) => {
   let result = runRegistry(["init", "--state-root", stateRoot])
   assert.equal(result.status, 0)
-  result = runRegistry(["create-namespace", "--state-root", stateRoot, "--namespace", "firebreak", "--owner", "maintainer@example.com"])
+  result = runRegistry([
+    "create-namespace",
+    "--state-root", stateRoot,
+    "--namespace", "firebreak",
+    "--owner", "maintainer@example.com",
+    "--public-key", authorKey.publicKeyPath,
+  ])
   assert.equal(result.status, 0)
   result = runRegistry([
     "publish",

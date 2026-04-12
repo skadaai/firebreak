@@ -28,12 +28,13 @@ export const signRecord = ({
 export const verifyRecordSignature = ({
   value,
   publicKeyPath,
+  publicKey,
   signature,
 }) => {
-  const publicKey = fs.readFileSync(publicKeyPath, "utf8")
+  const resolvedPublicKey = publicKey ?? fs.readFileSync(publicKeyPath, "utf8")
   const verifier = crypto.createVerify("SHA256")
   verifier.update(stableStringify(value))
   verifier.end()
 
-  return verifier.verify(publicKey, signature, "base64")
+  return verifier.verify(resolvedPublicKey, signature, "base64")
 }

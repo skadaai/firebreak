@@ -2,11 +2,13 @@ import fs from "node:fs"
 
 import {
   getGuestArtifactPath,
+  getNamespacePath,
   getVersionArtifactPath,
   getVersionBuildPath,
   getVersionRecordPath,
   getVersionReleasePath,
   getVersionValidationPath,
+  verifyRecordSignature,
   validateGuestArtifactRecord,
   validateHostValidationRecord,
   validatePackageBuildRecord,
@@ -26,7 +28,31 @@ const requirePublication = ({ stateRoot, packageName, version }) => {
     throw new Error(`unknown published package version: ${packageName}@${version}`)
   }
 
-  return readJsonFile(publicationPath)
+  const publicationRecord = readJsonFile(publicationPath)
+  const [scope] = packageName.split("/")
+  const namespaceRecord = readJsonFile(getNamespacePath(stateRoot, scope))
+  const publicationPayload = {
+    package: publicationRecord.package,
+    version: publicationRecord.version,
+    author: publicationRecord.author,
+    submittedAt: publicationRecord.submittedAt,
+    channel: publicationRecord.channel,
+    sourceDigest: publicationRecord.sourceDigest,
+    manifestDigest: publicationRecord.manifestDigest,
+    systems: publicationRecord.systems,
+    hostSystems: publicationRecord.hostSystems,
+    requiredCapabilities: publicationRecord.requiredCapabilities,
+  }
+
+  if (!verifyRecordSignature({
+    value: publicationPayload,
+    publicKey: namespaceRecord.publicKey,
+    signature: publicationRecord.authorSignature.signature,
+  })) {
+    throw new Error(`invalid author signature for published package version: ${packageName}@${version}`)
+  }
+
+  return publicationRecord
 }
 
 export const recordGuestArtifact = ({ stateRoot, record }) => {

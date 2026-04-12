@@ -3,6 +3,7 @@ import path from "node:path"
 
 import {
   signRecord,
+  verifyRecordSignature,
   parsePackageReference,
   validatePackageVersionRecord,
   validatePublicationRecord,
@@ -91,8 +92,8 @@ const commands = {
   },
 
   "create-namespace": async ({ flags }) => {
-    if (!flags["state-root"] || !flags.namespace || !flags.owner) {
-      throw new Error("create-namespace requires --state-root, --namespace, and --owner")
+    if (!flags["state-root"] || !flags.namespace || !flags.owner || !flags["public-key"]) {
+      throw new Error("create-namespace requires --state-root, --namespace, --owner, and --public-key")
     }
 
     createRegistryState(flags["state-root"])
@@ -100,6 +101,7 @@ const commands = {
       stateRoot: flags["state-root"],
       namespace: flags.namespace,
       owner: flags.owner,
+      publicKey: fs.readFileSync(flags["public-key"], "utf8"),
     })
     process.stdout.write(`${JSON.stringify(record, null, 2)}\n`)
   },
@@ -185,6 +187,14 @@ const commands = {
         signature,
       },
     })
+
+    if (!verifyRecordSignature({
+      value: publicationPayload,
+      publicKey: namespaceRecord.publicKey,
+      signature: publicationRecord.authorSignature.signature,
+    })) {
+      throw new Error(`author signature does not match namespace key for ${parsedPackage.scope}`)
+    }
 
     upsertPackageVersion({
       stateRoot: flags["state-root"],

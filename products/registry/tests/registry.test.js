@@ -23,6 +23,7 @@ const runRegistry = ({
 })
 
 const createSigningKeys = (tmpRoot) => {
+  fs.mkdirSync(tmpRoot, { recursive: true })
   const keyPair = crypto.generateKeyPairSync("rsa", {
     modulusLength: 2048,
   })
@@ -85,7 +86,13 @@ test("publishes a package with explicit namespace ownership and inspectable prov
   assert.equal(result.status, 0)
 
   result = runRegistry({
-    args: ["create-namespace", "--state-root", stateRoot, "--namespace", "firebreak", "--owner", "maintainer@example.com"],
+    args: [
+      "create-namespace",
+      "--state-root", stateRoot,
+      "--namespace", "firebreak",
+      "--owner", "maintainer@example.com",
+      "--public-key", signingKeys.publicKeyPath,
+    ],
   })
   assert.equal(result.status, 0)
 
@@ -144,7 +151,13 @@ test("rejects publication when the author does not control the namespace", () =>
   assert.equal(result.status, 0)
 
   result = runRegistry({
-    args: ["create-namespace", "--state-root", stateRoot, "--namespace", "firebreak", "--owner", "owner@example.com"],
+    args: [
+      "create-namespace",
+      "--state-root", stateRoot,
+      "--namespace", "firebreak",
+      "--owner", "owner@example.com",
+      "--public-key", signingKeys.publicKeyPath,
+    ],
   })
   assert.equal(result.status, 0)
 
@@ -183,7 +196,13 @@ test("rejects publication when the package recipe is missing from the source clo
   assert.equal(result.status, 0)
 
   result = runRegistry({
-    args: ["create-namespace", "--state-root", stateRoot, "--namespace", "firebreak", "--owner", "maintainer@example.com"],
+    args: [
+      "create-namespace",
+      "--state-root", stateRoot,
+      "--namespace", "firebreak",
+      "--owner", "maintainer@example.com",
+      "--public-key", signingKeys.publicKeyPath,
+    ],
   })
   assert.equal(result.status, 0)
 
@@ -200,4 +219,42 @@ test("rejects publication when the package recipe is missing from the source clo
 
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /requires firebreak\.nix to be included/)
+})
+
+test("rejects publication when the signing key does not match the namespace public key", () => {
+  const tmpRoot = makeTempRoot()
+  const stateRoot = path.join(tmpRoot, "state")
+  const packageRoot = createPackageRoot(tmpRoot)
+  const namespaceKeys = createSigningKeys(tmpRoot)
+  const wrongSigningKeys = createSigningKeys(path.join(tmpRoot, "wrong"))
+
+  let result = runRegistry({
+    args: ["init", "--state-root", stateRoot],
+  })
+  assert.equal(result.status, 0)
+
+  result = runRegistry({
+    args: [
+      "create-namespace",
+      "--state-root", stateRoot,
+      "--namespace", "firebreak",
+      "--owner", "maintainer@example.com",
+      "--public-key", namespaceKeys.publicKeyPath,
+    ],
+  })
+  assert.equal(result.status, 0)
+
+  result = runRegistry({
+    args: [
+      "publish",
+      "--state-root", stateRoot,
+      "--package-root", packageRoot,
+      "--author", "maintainer@example.com",
+      "--signing-key", wrongSigningKeys.privateKeyPath,
+      "--signing-key-id", "wrong-key",
+    ],
+  })
+
+  assert.notEqual(result.status, 0)
+  assert.match(result.stderr, /author signature does not match namespace key/)
 })

@@ -23,6 +23,7 @@ export const createNamespace = ({
   stateRoot,
   namespace,
   owner,
+  publicKey,
 }) => {
   const namespacePath = getSharedNamespacePath(stateRoot, namespace)
   if (pathExists(namespacePath)) {
@@ -32,6 +33,7 @@ export const createNamespace = ({
   const record = {
     namespace,
     owner,
+    publicKey,
   }
   writeJsonFile(namespacePath, record)
   return record

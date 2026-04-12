@@ -19,4 +19,12 @@ Current CLI:
 - `firebreak-registry resolve`
 - `firebreak-registry yank`
 
+Minimal local flow:
+
+1. `firebreak-registry init --state-root <state>`
+2. `firebreak-registry create-namespace --state-root <state> --namespace firebreak --owner <owner> --public-key <pubkey>`
+3. `firebreak-registry publish --state-root <state> --package-root <pkg> --author <owner> --signing-key <privkey> --signing-key-id <id>`
+4. `firebreak-registry inspect --state-root <state> firebreak/codex@1.2.3`
+5. `firebreak-registry resolve --state-root <state> firebreak/codex`
+
 Keep runner behavior, trusted build orchestration, and cache publication outside this product.

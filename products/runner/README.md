@@ -17,14 +17,20 @@ If wording in this README ever conflicts with another doc, follow that glossary.
 
 ```sh
 firebreak vms
+firebreak search codex
 firebreak run codex
+firebreak run firebreak/codex
 firebreak run codex --shell
 firebreak run codex --worker-mode local
 firebreak run codex --worker-mode codex=vm --worker-mode claude=local
 firebreak run claude-code -- --help
 ```
 
-`firebreak vms` lists the public VM workloads. `firebreak run <vm>` launches one of them through the existing Firebreak VM packages. The public `firebreak` CLI does not expose development-flow plumbing.
+`firebreak vms` lists the public VM workloads. `firebreak search <term>` filters that catalog. `firebreak run <vm>` launches one of them through the existing Firebreak VM packages.
+
+When `FIREBREAK_REGISTRY_STATE_ROOT` points at a file-backed registry/builder state root, the same CLI also exposes released package refs such as `firebreak/codex` and exact versions such as `firebreak/codex@1.2.3`.
+
+The public `firebreak` CLI does not expose development-flow plumbing.
 
 ## Internal Dev-Flow Tooling
 
@@ -76,7 +82,9 @@ Firebreak ships a thin Node launcher so users can run the Nix-backed CLI with `n
 
 ```sh
 npx firebreak vms
+npx firebreak search codex
 npx firebreak run codex
+npx firebreak run firebreak/codex
 npx firebreak doctor
 npx firebreak init
 ```

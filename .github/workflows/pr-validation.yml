@@ -6,15 +6,55 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: pr-validation-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
+  detect-pr-paths:
+    name: Detect PR Paths
+    runs-on: ubuntu-latest
+    outputs:
+      launcher_npm_changed: ${{ steps.detect.outputs.launcher_npm_changed }}
+    steps:
+      - name: Detect launcher-related changes
+        id: detect
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const files = await github.paginate(
+              github.rest.pulls.listFiles,
+              {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: context.payload.pull_request.number,
+                per_page: 100,
+              }
+            );
+            const launcherChanged = files.some(({ filename }) =>
+              filename.startsWith('products/launcher-npm/') ||
+              /^products\/runner\/modules\/base\/host\/[^/]+\.sh$/.test(filename) ||
+              filename === 'products/runner/share/public-workloads.json' ||
+              filename === '.github/workflows/launcher-npm-ci.yml'
+            );
+            core.setOutput('launcher_npm_changed', launcherChanged ? 'true' : 'false');
+
   github-fast-checks:
     name: GitHub Fast Checks
+    needs: detect-pr-paths
     uses: ./.github/workflows/github-fast-checks.yml
+    with:
+      checkout_ref: ${{ github.event.pull_request.head.sha }}
+      checkout_repository: ${{ github.event.pull_request.head.repo.full_name }}
+    secrets: inherit
+
+  launcher-npm-ci:
+    name: Launcher NPM CI
+    needs: detect-pr-paths
+    if: needs.detect-pr-paths.outputs.launcher_npm_changed == 'true'
+    uses: ./.github/workflows/launcher-npm-ci.yml
     with:
       checkout_ref: ${{ github.event.pull_request.head.sha }}
       checkout_repository: ${{ github.event.pull_request.head.repo.full_name }}
@@ -22,7 +62,12 @@ jobs:
 
   namespace-primary-runtime:
     name: Namespace Primary Runtime
-    needs: github-fast-checks
+    needs:
+      - github-fast-checks
+      - launcher-npm-ci
+    if: >
+      needs.github-fast-checks.result == 'success' &&
+      (needs.launcher-npm-ci.result == 'success' || needs.launcher-npm-ci.result == 'skipped')
     uses: ./.github/workflows/namespace-primary-runtime.yml
     with:
       checkout_ref: ${{ github.event.pull_request.head.sha }}

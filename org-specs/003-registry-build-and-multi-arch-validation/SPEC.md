@@ -30,7 +30,7 @@ But it does not yet define the cross-product build and validation contract for p
 
 - define how Firebreak-owned builders turn public package publications into trusted build records
 - keep guest-artifact ownership separate from package ownership
-- publish signed per-system outputs to the public cache
+- publish signed per-system outputs to an Attic-backed public binary cache
 - record build and validation status per target system
 - fail closed for stable releases when the declared support matrix is incomplete
 - keep prerelease incompleteness explicit rather than silent
@@ -40,6 +40,7 @@ But it does not yet define the cross-product build and validation contract for p
 - allowing package authors to publish bespoke guest images as the normal package model
 - trusting end-user-built public binaries as canonical public artifacts
 - treating host-runtime compatibility and guest-artifact production as the same record
+- adding a backend-pluggable public-cache abstraction for v1
 - replacing the package publication contract from the publication spec
 
 ## Direction
@@ -54,6 +55,18 @@ The builder and registry should:
 4. build the declared systems on trusted builders
 5. run the required validation for each declared supported host system
 6. publish signed cache artifacts and immutable build records
+
+## Public cache direction
+
+Firebreak should choose one public binary-cache path and make it explicit.
+
+- Attic is the public binary-cache service
+- object storage such as R2 backs Attic blob storage
+- Firebreak-owned builders push build outputs into Attic-managed publication flow
+- Attic serves Firebreak-signed NARs and related cache metadata to public clients
+
+Firebreak should not introduce a generic public-cache provider layer in v1.
+The chosen path is Attic-backed distribution.
 
 ## Product model
 
@@ -98,6 +111,18 @@ It should summarize whether the declared support matrix is fully satisfied for:
 - stable publication
 - prerelease publication
 
+### Public cache publication record
+
+This is the Firebreak-owned cache-distribution record.
+
+It should include:
+
+- target system
+- Attic cache identity
+- published store paths or output identities
+- Firebreak signing state
+- publication timestamp
+
 ## Multi-arch contract
 
 Firebreak should track guest-artifact production, package-output production, and host-runtime validation separately.
@@ -121,12 +146,14 @@ Prerelease channels may expose incomplete matrices, but the missing systems and 
 - Firebreak shall treat public package builds as a Firebreak-owned trusted builder responsibility.
 - Firebreak shall keep guest-artifact ownership separate from package-output ownership.
 - Firebreak shall keep host-runtime validation records separate from guest-artifact and package-build records.
-- Firebreak shall publish signed per-system outputs to the public cache only after trusted building.
+- Firebreak shall publish signed per-system outputs to Attic only after trusted building.
 - Firebreak shall record build state and validation state per declared target system.
 - Firebreak shall preserve the distinction between guest-architecture artifact production and host-system runtime validation.
 - Firebreak shall treat Linux as the canonical build platform for Linux guest artifacts.
 - Firebreak shall allow `aarch64-darwin` host-runtime validation to consume published `aarch64-linux` guest artifacts instead of requiring local Darwin Linux-guest construction for the default path.
 - Firebreak shall not accept author-built public binaries as canonical public artifacts for the public registry.
+- Firebreak shall treat Attic as the public binary-cache service for v1 rather than as one interchangeable backend among many.
+- Firebreak shall keep Attic-specific integration behind narrow Firebreak-owned modules, but it shall not introduce a generic cache-provider abstraction for v1.
 - If a stable package version does not satisfy its declared support matrix, then the system shall not publish it as a stable release.
 - Where a prerelease channel is used, the system shall make incomplete system coverage explicit in the public record.
 - Firebreak shall make per-system build failures and validation failures inspectable enough for diagnostics and release policy decisions.
@@ -137,7 +164,7 @@ Prerelease channels may expose incomplete matrices, but the missing systems and 
 - public package build records expose per-system output identities and validation state
 - Apple Silicon host-runtime validation can consume published `aarch64-linux` guest artifacts as part of the intended default path
 - guest artifacts remain Firebreak-owned and package-independent
-- public cache artifacts are Firebreak-signed rather than author-signed binaries
+- public cache artifacts are Firebreak-signed Attic-served binaries rather than author-signed binaries
 
 ## Dependencies and risks
 
@@ -153,3 +180,4 @@ Prerelease channels may expose incomplete matrices, but the missing systems and 
 - if build, artifact, and validation identities collapse into one record, multi-host reasoning will become much harder
 - if stable releases allow silent partial matrices, users will not be able to trust the published support claims
 - if public cache signing does not remain Firebreak-owned, the public trust boundary will become much weaker than intended
+- if Firebreak adds a premature pluggable-cache abstraction, the control plane will gain complexity without improving the initial product contract

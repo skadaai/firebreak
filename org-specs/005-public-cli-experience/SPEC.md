@@ -44,6 +44,7 @@ The public UX should optimize for:
 - inspecting trust and release state
 
 The public UX should not require users to manually orchestrate internal products for routine tasks.
+It should also hide Attic, NAR, and public-cache mechanics from the normal workflow.
 
 ## Public mental model
 
@@ -107,6 +108,7 @@ The publish command should internally handle:
 - trusted build submission
 - required validation
 - release gating
+- Attic-backed public artifact publication
 
 ### Consumer flow
 
@@ -208,6 +210,7 @@ Examples:
 - `unsupported host: x86_64-darwin`
 
 Public errors should avoid forcing users to understand internal record names or implementation layers.
+They should also avoid requiring users to understand Attic or Nix cache internals during normal workflows.
 
 ## Product boundary implications
 
@@ -231,6 +234,7 @@ That means:
 - Firebreak shall keep package authors focused on package roots, package IDs, and release versions rather than internal registry and builder records.
 - Firebreak shall keep routine key-management and internal signing mechanics out of the default user workflow.
 - Firebreak shall keep operator-grade registry and builder commands separate from the normal user path.
+- Firebreak shall keep Attic, NAR, and public-cache plumbing out of the normal user path.
 - Firebreak shall make public errors concise, actionable, and expressed in user-facing concepts.
 - Firebreak shall keep package-root metadata user-authored and generated publish-manifest details implementation-owned by default.
 

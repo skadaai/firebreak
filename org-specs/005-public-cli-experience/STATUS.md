@@ -15,6 +15,7 @@ Design definition.
 - The normal user path should center on `login`, `publish`, `search`, `run`, and `inspect`.
 - Registry and builder CLIs are useful plumbing, but they should not define the normal product workflow.
 - Package roots should remain the main authoring concept.
+- Attic and Nix cache mechanics should stay out of the normal user workflow.
 
 ## What remains open
 

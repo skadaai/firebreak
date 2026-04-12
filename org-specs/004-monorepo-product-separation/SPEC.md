@@ -77,6 +77,7 @@ The registry product owns:
 - publication state
 - search and discovery metadata
 - package provenance surfaces
+- Attic-facing cache publication coordination at the metadata and release layer
 
 ### Builder product
 
@@ -87,6 +88,7 @@ The builder product owns:
 - validation execution
 - release gating
 - build and validation records
+- Attic upload preparation and publication triggering
 
 ### Shared contracts layer
 
@@ -114,6 +116,8 @@ This spec does not require every current file to move immediately.
 
 It does require that new registry and builder implementation stop landing as if it were runner implementation.
 
+Attic is infrastructure in this model, not a standalone Firebreak product boundary.
+
 ## Ownership rules
 
 The monorepo separation should follow these rules:
@@ -125,6 +129,7 @@ The monorepo separation should follow these rules:
 - cross-product specs belong under `org-specs/`
 
 If a change affects multiple products, it should depend on shared contracts rather than duplicating product-local definitions.
+If a change integrates Attic, it should land under the registry or builder product boundary according to responsibility rather than creating a fake generic cache product.
 
 ## Migration model
 
@@ -150,6 +155,7 @@ The migration should not preserve ambiguity by creating parallel long-lived home
 - When a responsibility is shared by runner, registry, and builder, the system shall place that responsibility in the shared contracts layer instead of duplicating it across products.
 - Firebreak shall permit incremental migration toward the separated monorepo shape.
 - Firebreak shall not treat registry and builder code as incidental additions to the runner codebase.
+- Firebreak shall treat Attic as supporting infrastructure for the registry and builder path rather than as a separate first-class Firebreak product.
 
 ## Acceptance criteria
 

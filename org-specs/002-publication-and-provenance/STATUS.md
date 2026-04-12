@@ -14,6 +14,8 @@ Design definition.
 - public package publication should be source-first
 - public packages should require visible repository provenance
 - public users should trust Firebreak-signed built outputs rather than arbitrary author-built binaries
+- public package authors should not upload canonical public binaries directly
+- Firebreak should distribute trusted public outputs through Attic after trusted building
 - immutable versions and explicit yank behavior are preferred
 
 ## What remains open

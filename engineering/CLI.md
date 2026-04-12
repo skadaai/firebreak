@@ -85,6 +85,12 @@ They are appropriate for:
 
 They are not the intended normal user journey.
 
+The same rule applies to the chosen binary-cache substrate.
+
+- Attic is part of the distribution path, not part of the normal human-facing command set.
+- users should not need to reason about NARs, narinfo, cache names, or Attic endpoints to publish or run a package
+- if those concepts leak into the default workflow, the public CLI is still exposing implementation detail instead of product UX
+
 ## Package-root metadata
 
 The package root should own:
@@ -102,5 +108,6 @@ The public CLI is a cross-product contract.
 - the runner owns runtime launch behavior
 - the registry owns publication, discovery, and package metadata surfaces
 - the builder owns trusted build, validation, and release work
+- Attic-backed binary distribution remains an internal supporting layer behind those products
 
 Each product should be judged by how well it serves the public CLI rather than by how visible its internals are.

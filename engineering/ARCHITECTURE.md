@@ -28,6 +28,8 @@ Firebreak is now organized as a multi-product monorepo.
   - shared registry state-path helpers and signature verification
 - [`org-specs/`](../org-specs): cross-product specs that define contracts shared across runner, launcher, registry, and builder
 
+Infrastructure services used by those products are intentionally not promoted to first-class Firebreak products.
+
 ## Current Product Shape
 
 The implemented products today are:
@@ -59,6 +61,22 @@ Start with:
 - Cross-product specs belong under `org-specs/`.
 
 Do not treat launcher, registry, or builder work as incidental additions to the runner codebase.
+
+## Infrastructure Commitments
+
+Firebreak has now chosen a concrete registry and builder stack for the first public ecosystem iteration.
+
+- `Attic` is the public binary-cache service.
+- `R2` is the blob-store backing for Attic.
+- `Neon/Postgres` is the metadata store for package, publication, build, validation, and release records.
+- `Elysia + Effect` is the intended TypeScript control-plane stack for the registry and builder services.
+
+These are implementation commitments, not user-facing products.
+
+- Attic is infrastructure, not a separate Firebreak product boundary.
+- Firebreak should not add a generic cache-provider abstraction for v1.
+- Registry and builder code should integrate Attic through narrow Attic-specific modules instead of spreading cache details across unrelated code.
+- Public users should interact with package and release concepts, not with Attic or raw NAR mechanics.
 
 ## Public UX Rule
 

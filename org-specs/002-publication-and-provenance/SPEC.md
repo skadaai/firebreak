@@ -25,6 +25,7 @@ The current repository does not yet define a public publish workflow because Fir
 - require visible recipe, repository, commit, and source digest for public packages
 - make the uploaded build input deterministic and inspectable
 - separate author signatures from Firebreak-signed public build outputs
+- make Attic-served NAR distribution a downstream Firebreak concern rather than an author concern
 - keep immutable versions and explicit yank semantics
 
 ## Non-goals
@@ -33,6 +34,7 @@ The current repository does not yet define a public publish workflow because Fir
 - allowing public packages with hidden or unverifiable recipes
 - making working-tree state the authoritative public build input
 - replacing Firebreak-owned guest artifacts with package-private images
+- asking package authors to upload canonical public build outputs directly
 - defining the full builder pipeline in this changeset
 
 ## Direction
@@ -47,6 +49,7 @@ Firebreak should treat public publication as publishing:
 
 The public build input is the normalized source closure plus the package declarations.
 The working tree is not authoritative once publication is created.
+Attic-distributed NARs are a downstream result of trusted Firebreak building, not part of the author upload contract.
 
 ## Product model
 
@@ -132,6 +135,16 @@ Firebreak should use two trust layers:
 
 Public users should not need to trust arbitrary package-author-built binaries.
 
+## Binary distribution model
+
+Public binary distribution should remain Firebreak-owned.
+
+- authors publish metadata, declarations, source closure, and signatures
+- trusted Firebreak builders produce the canonical public build outputs
+- Firebreak distributes those outputs as Firebreak-signed NARs through Attic
+
+The public package contract should not require authors to understand or upload NARs directly.
+
 ## Immutability and yanking
 
 Published versions should be immutable.
@@ -152,6 +165,7 @@ Yanking should:
 - Firebreak shall require public package publication to point to a visible Git repository and exact commit.
 - Firebreak shall allow non-Git local packages for local development, but it shall not accept them as public registry publications.
 - Firebreak shall separate author signatures from Firebreak signatures on public built artifacts.
+- Firebreak shall treat Attic-served NAR distribution as a downstream Firebreak responsibility rather than an author upload step.
 - Firebreak shall keep published versions immutable.
 - Firebreak shall support yanking a version without mutating its published content.
 - If a public package is missing visible recipe, repository, commit, or source digest, then the system shall reject publication.
@@ -162,6 +176,7 @@ Yanking should:
 - the publish workflow presents the source closure and digest before submission
 - public package publication fails when the source provenance is incomplete or unverifiable
 - public artifact trust terminates at Firebreak-signed built outputs rather than arbitrary author-built binaries
+- public authors are not required to upload canonical public binaries or NAR artifacts directly
 - yanked versions remain immutable historical records
 
 ## Dependencies and risks

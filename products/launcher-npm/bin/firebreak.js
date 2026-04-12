@@ -12,6 +12,8 @@ const RUNNER_ROOT_MARKERS = [
   ["modules", "base", "host", "firebreak.sh"]
 ]
 const MONOREPO_RUNNER_PATH = ["products", "runner"]
+const MONOREPO_REGISTRY_BIN_PATH = ["products", "registry", "bin", "firebreak-registry.js"]
+const MONOREPO_BUILDER_BIN_PATH = ["products", "builder", "bin", "firebreak-builder.js"]
 const LIBEXEC_FILES = [
   "firebreak.sh",
   "firebreak-init.sh",
@@ -21,6 +23,8 @@ const LIBEXEC_FILES = [
 const HELP_COMMANDS = new Set(["", "help", "-h", "--help"])
 const LOCAL_ONLY_COMMANDS = new Set(["", "help", "-h", "--help", "init", "doctor", "vms", "search"])
 const ORA_SPINNER_NAME = "dots"
+const BUILD_SILENCE_WARNING_MS = 30000
+const BUILD_HEARTBEAT_POLL_MS = 10000
 const REGISTRY_PACKAGE_REF_PATTERN = /^(?<scope>[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)\/(?<name>[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?)(?:@(?<version>[^+]+))?(?:\+sha256:(?<digest>[a-f0-9]{64}))?$/u
 
 const args = process.argv.slice(2)
@@ -107,6 +111,32 @@ const resolveLocalRoot = () => {
 const resolveFlakeRef = (localRoot) => (
   localRoot ? `path:${localRoot}` : GITHUB_FLAKE_REF
 )
+
+const resolveMonorepoRoot = (localRoot) => {
+  if (!localRoot) {
+    fail("firebreak build currently requires a local Firebreak monorepo checkout")
+  }
+
+  return path.resolve(localRoot, "..", "..")
+}
+
+const resolveProductBin = (monorepoRoot, relativeSegments, label) => {
+  const binPath = path.join(monorepoRoot, ...relativeSegments)
+  if (!pathExists(binPath)) {
+    fail(`unable to resolve ${label} at ${binPath}`)
+  }
+
+  return binPath
+}
+
+const maybeResolveFirebreakInputRef = (monorepoRoot, packageRoot) => {
+  const externalRoot = path.join(monorepoRoot, "external")
+  if (!packageRoot.startsWith(`${externalRoot}${path.sep}`)) {
+    return ""
+  }
+
+  return `git+file://${monorepoRoot}?dir=products/runner`
+}
 
 const resolvePublicWorkloadManifest = (localRoot) => {
   if (localRoot) {
@@ -470,6 +500,240 @@ const checkNix = () => {
   }
 }
 
+const resolveCurrentHostSystem = () => {
+  if (launcherPlatform !== "linux") {
+    fail("firebreak build currently supports Linux hosts only")
+  }
+
+  const system = supportedLinuxArchitectures.get(launcherArch)
+  if (!system) {
+    fail(`unsupported Linux architecture for firebreak build: ${launcherArch}`)
+  }
+
+  return system
+}
+
+const readFirebreakPackageManifest = (packageRoot) => {
+  const manifestPath = path.join(packageRoot, "firebreak.package.json")
+  if (!pathExists(manifestPath)) {
+    fail(`missing firebreak.package.json in ${packageRoot}`)
+  }
+
+  return JSON.parse(fs.readFileSync(manifestPath, "utf8"))
+}
+
+const normalizeGitRemoteToHttps = (remoteUrl) => {
+  if (remoteUrl.startsWith("https://")) {
+    return remoteUrl.replace(/\.git$/u, "")
+  }
+
+  const sshMatch = /^git@github\.com:(?<owner>[^/]+)\/(?<repo>.+?)(?:\.git)?$/u.exec(remoteUrl)
+  if (sshMatch) {
+    return `https://github.com/${sshMatch.groups.owner}/${sshMatch.groups.repo}`
+  }
+
+  fail("repository URL could not be normalized to a public https:// URL; pass --repository-url explicitly")
+}
+
+const deriveGitValue = (packageRoot, args) => {
+  const result = spawnSync("git", args, {
+    cwd: packageRoot,
+    encoding: "utf8",
+  })
+
+  if (result.error || result.status !== 0) {
+    fail(`unable to derive Git metadata for ${packageRoot}; pass explicit build flags instead`)
+  }
+
+  return result.stdout.trim()
+}
+
+const deriveDefaultBuildVersion = (packageRoot) => {
+  const manifest = readFirebreakPackageManifest(packageRoot)
+  if (typeof manifest.version === "string" && manifest.version.length > 0) {
+    return manifest.version
+  }
+
+  const shortCommit = deriveGitValue(packageRoot, ["rev-parse", "--short=12", "HEAD"])
+  return `0.0.0-dev.${shortCommit}`
+}
+
+const formatBuildElapsed = (startMs) => `${((Date.now() - startMs) / 1000).toFixed(1)}s`
+
+const runBuildStep = ({ label, command, commandArgs, cwd, env }) => {
+  process.stderr.write(`firebreak build: ${label}...\n`)
+
+  const startMs = Date.now()
+
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, commandArgs, {
+      cwd,
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+    })
+
+    let stdout = ""
+    let stderr = ""
+    let lastActivityMs = Date.now()
+    const heartbeatTimer = setInterval(() => {
+      if (Date.now() - lastActivityMs < BUILD_SILENCE_WARNING_MS) {
+        return
+      }
+
+      lastActivityMs = Date.now()
+      process.stderr.write(`firebreak build: still ${label} (${formatBuildElapsed(startMs)})\n`)
+    }, BUILD_HEARTBEAT_POLL_MS)
+
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk.toString()
+      lastActivityMs = Date.now()
+    })
+    child.stderr.on("data", (chunk) => {
+      const rendered = chunk.toString()
+      stderr += rendered
+      lastActivityMs = Date.now()
+      process.stderr.write(rendered)
+    })
+    child.on("error", (error) => {
+      clearInterval(heartbeatTimer)
+      reject(error)
+    })
+    child.on("close", (status) => {
+      clearInterval(heartbeatTimer)
+
+      if (status !== 0) {
+        reject(new Error(stderr.trim() || `${label} failed`))
+        return
+      }
+
+      process.stderr.write(`firebreak build: completed ${label} in ${formatBuildElapsed(startMs)}\n`)
+      resolve({
+        stdout,
+        stderr,
+      })
+    })
+  })
+}
+
+const parseBuildCommand = (argv) => {
+  const mutableArgs = [...argv]
+  const packageRoot = mutableArgs.shift()
+
+  if (!packageRoot) {
+    fail("firebreak build requires a package root path")
+  }
+
+  let version = ""
+  let repositoryUrl = ""
+  let commit = ""
+  let targetSystem = ""
+  let jsonOutput = false
+
+  while (mutableArgs.length > 0) {
+    const token = mutableArgs.shift()
+    if (token === "--json") {
+      jsonOutput = true
+      continue
+    }
+
+    const value = mutableArgs.shift()
+    if (!value || value.startsWith("--")) {
+      fail(`${token} requires a value`)
+    }
+
+    switch (token) {
+      case "--version":
+        version = value
+        break
+      case "--repository-url":
+        repositoryUrl = value
+        break
+      case "--commit":
+        commit = value
+        break
+      case "--system":
+        targetSystem = value
+        break
+      default:
+        fail(`unsupported firebreak build flag: ${token}`)
+    }
+  }
+
+  const resolvedPackageRoot = path.resolve(packageRoot)
+  return {
+    packageRoot: resolvedPackageRoot,
+    version: version || deriveDefaultBuildVersion(resolvedPackageRoot),
+    repositoryUrl: repositoryUrl || normalizeGitRemoteToHttps(
+      deriveGitValue(resolvedPackageRoot, ["config", "--get", "remote.origin.url"])
+    ),
+    commit: commit || deriveGitValue(resolvedPackageRoot, ["rev-parse", "HEAD"]),
+    targetSystem: targetSystem || resolveCurrentHostSystem(),
+    jsonOutput,
+  }
+}
+
+const runPublicBuild = async () => {
+  const localRoot = resolveLocalRoot()
+  const monorepoRoot = resolveMonorepoRoot(localRoot)
+  const registryBin = resolveProductBin(monorepoRoot, MONOREPO_REGISTRY_BIN_PATH, "registry product")
+  const builderBin = resolveProductBin(monorepoRoot, MONOREPO_BUILDER_BIN_PATH, "builder product")
+  const buildCommand = parseBuildCommand(args.slice(1))
+  const hostSystem = resolveCurrentHostSystem()
+  const firebreakInputRef = maybeResolveFirebreakInputRef(monorepoRoot, buildCommand.packageRoot)
+  const preparedRoot = fs.mkdtempSync(path.join(os.tmpdir(), "firebreak-build-"))
+  const preparedPublicationPath = path.join(preparedRoot, "prepared-publication.json")
+
+  const prepareResult = await runBuildStep({
+    label: "preparing publication",
+    command: process.execPath,
+    commandArgs: [
+      registryBin,
+      "prepare-publication",
+      buildCommand.packageRoot,
+      "--version",
+      buildCommand.version,
+      "--repository-url",
+      buildCommand.repositoryUrl,
+      "--commit",
+      buildCommand.commit,
+      "--system",
+      buildCommand.targetSystem,
+      "--host-system",
+      hostSystem,
+    ],
+    cwd: monorepoRoot,
+    env: process.env,
+  }).catch((error) => {
+    fail(error.message || "registry preparation failed")
+  })
+
+  fs.writeFileSync(preparedPublicationPath, prepareResult.stdout)
+
+  const buildResult = await runBuildStep({
+    label: "building package with Nix",
+    command: process.execPath,
+    commandArgs: [
+      builderBin,
+      "build-local",
+      preparedPublicationPath,
+      "--target-system",
+      buildCommand.targetSystem,
+      ...(firebreakInputRef ? ["--firebreak-input-ref", firebreakInputRef] : []),
+    ],
+    cwd: monorepoRoot,
+    env: process.env,
+  }).catch((error) => {
+    fail(error.message || "local build failed")
+  })
+
+  if (buildCommand.jsonOutput) {
+    process.stdout.write(buildResult.stdout)
+    return
+  }
+
+  process.stdout.write(buildResult.stdout)
+}
+
 const runCommandRequiresNix = () => {
   if (topLevelCommand !== "run") {
     return false;
@@ -792,6 +1056,14 @@ if (needsNix) {
   checkNix()
 }
 checkWorkspacePath()
+if (topLevelCommand === "build") {
+  runPublicBuild().then(() => {
+    process.exit(0)
+  }).catch((error) => {
+    fail(`unexpected build error: ${error.message}`)
+  })
+  return
+}
 runFirebreak().catch((error) => {
   fail(`unexpected launcher error: ${error.message}`)
 })

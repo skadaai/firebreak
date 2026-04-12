@@ -40,6 +40,14 @@ firebreak login
 firebreak publish ./external/agent-orchestrator
 ```
 
+Current implemented author-debugging slice:
+
+```sh
+firebreak build ./external/agent-orchestrator --version 0.1.0
+```
+
+For Git-backed local package roots, `firebreak build <path>` can now derive repository URL, commit, and a local development version automatically when those flags are omitted.
+
 ### Consumer
 
 ```sh

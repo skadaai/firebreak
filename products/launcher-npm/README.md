@@ -12,9 +12,19 @@ This product is not the Firebreak runtime. The runtime lives in `products/runner
 
 Current user-facing behavior:
 
+- `npx firebreak build <path> [--version <version>] [--repository-url <https-url>] [--commit <commit>] [--system <system>]`
 - `npx firebreak vms`
 - `npx firebreak search <term>`
 - `npx firebreak run <workload>`
 - `npx firebreak run scope/name`
+
+Current `build` behavior:
+
+- prepares publication metadata through `products/registry`
+- builds the declared package through `products/builder`
+- derives Git repository URL and commit automatically when explicit flags are omitted
+- derives a local development version automatically for Git-backed package roots when `--version` is omitted
+- currently supports Linux hosts only and only for the current host system
+- emits JSON build output
 
 If `FIREBREAK_REGISTRY_STATE_ROOT` points at a file-backed registry state root with released packages, the launcher merges those released package refs into the public workload catalog without requiring a separate runtime path.

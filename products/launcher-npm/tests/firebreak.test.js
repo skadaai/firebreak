@@ -4,14 +4,10 @@ const fs = require("node:fs")
 const os = require("node:os")
 const path = require("node:path")
 const { spawnSync } = require("node:child_process")
-const crypto = require("node:crypto")
 
 const launcherRoot = path.resolve(__dirname, "..")
 const runnerRoot = path.resolve(launcherRoot, "..", "runner")
-const monorepoRoot = path.resolve(launcherRoot, "..", "..")
 const launcherBin = path.join(launcherRoot, "bin", "firebreak.js")
-const registryBin = path.join(monorepoRoot, "products", "registry", "bin", "firebreak-registry.js")
-const builderBin = path.join(monorepoRoot, "products", "builder", "bin", "firebreak-builder.js")
 
 const makeTempRoot = () => fs.mkdtempSync(path.join(os.tmpdir(), "firebreak-launcher-test-"))
 
@@ -37,141 +33,75 @@ const runLauncher = ({
   })
 }
 
-const runRegistry = (args) => spawnSync(process.execPath, [registryBin, ...args], {
-  cwd: monorepoRoot,
-  encoding: "utf8",
-})
-
-const runBuilder = (args) => spawnSync(process.execPath, [builderBin, ...args], {
-  cwd: monorepoRoot,
-  encoding: "utf8",
-})
-
-const createSigningKeys = (tmpRoot, prefix) => {
-  fs.mkdirSync(tmpRoot, { recursive: true })
-  const keyPair = crypto.generateKeyPairSync("rsa", {
-    modulusLength: 2048,
-  })
-
-  const privateKeyPath = path.join(tmpRoot, `${prefix}-private.pem`)
-  const publicKeyPath = path.join(tmpRoot, `${prefix}-public.pem`)
-  fs.writeFileSync(privateKeyPath, keyPair.privateKey.export({ format: "pem", type: "pkcs1" }))
-  fs.writeFileSync(publicKeyPath, keyPair.publicKey.export({ format: "pem", type: "pkcs1" }))
-
-  return {
-    privateKeyPath,
-    publicKeyPath,
-  }
-}
-
-const createPublishedPackageRoot = (tmpRoot) => {
+const createBuildablePackageRoot = (tmpRoot) => {
   const packageRoot = path.join(tmpRoot, "package")
-  fs.mkdirSync(path.join(packageRoot, "src"), { recursive: true })
+  fs.mkdirSync(path.join(packageRoot, "tests"), { recursive: true })
   fs.writeFileSync(path.join(packageRoot, "firebreak.nix"), "{ }\n")
-  fs.writeFileSync(path.join(packageRoot, "README.md"), "# Example\n")
-  fs.writeFileSync(path.join(packageRoot, "src", "tool.sh"), "echo ok\n")
-  fs.mkdirSync(path.join(packageRoot, ".git"))
-  fs.writeFileSync(path.join(packageRoot, "firebreak.publish.json"), `${JSON.stringify({
-    package: "firebreak/codex",
-    version: "1.2.3",
-    description: "Codex package",
-    license: "MIT",
-    homepage: "https://example.com/codex",
-    repositoryUrl: "https://github.com/firebreak/codex",
-    commit: "abc123def456",
+  fs.writeFileSync(path.join(packageRoot, "flake.nix"), "{ }\n")
+  fs.writeFileSync(path.join(packageRoot, "tests", "smoke.nix"), "{ }\n")
+  fs.writeFileSync(path.join(packageRoot, "firebreak.package.json"), `${JSON.stringify({
+    package: "firebreak/example",
+    description: "Example package",
+    license: "FSL-1.1-MIT",
+    homepage: "https://github.com/firebreak/example",
     channel: "stable",
-    systems: ["x86_64-linux", "aarch64-linux"],
-    hostSystems: ["x86_64-linux", "aarch64-linux", "aarch64-darwin"],
     requiredCapabilities: ["interactive-console"],
     launch: {
       type: "nix-package",
-      description: "Codex local Firebreak VM",
-      flakeRef: "github:skadaai/firebreak?dir=products/runner",
-      packageName: "firebreak-codex",
+      description: "Example Firebreak VM",
+      packageName: "firebreak-example",
     },
     source: {
-      include: ["firebreak.nix", "firebreak.publish.json", "README.md", "src"],
+      include: [
+        "firebreak.nix",
+        "firebreak.package.json",
+        "flake.nix",
+        "tests",
+      ],
     },
   }, null, 2)}\n`)
   return packageRoot
 }
 
-const publishReleasedPackage = (tmpRoot) => {
-  const stateRoot = path.join(tmpRoot, "state")
-  const packageRoot = createPublishedPackageRoot(tmpRoot)
-  const authorKey = createSigningKeys(tmpRoot, "author")
-  const firebreakKey = createSigningKeys(tmpRoot, "firebreak")
-
-  let result = runRegistry(["init", "--state-root", stateRoot])
-  assert.equal(result.status, 0)
-  result = runRegistry([
-    "create-namespace",
-    "--state-root", stateRoot,
-    "--namespace", "firebreak",
-    "--owner", "maintainer@example.com",
-    "--public-key", authorKey.publicKeyPath,
-  ])
-  assert.equal(result.status, 0)
-  result = runRegistry([
-    "publish",
-    "--state-root", stateRoot,
-    "--package-root", packageRoot,
-    "--author", "maintainer@example.com",
-    "--signing-key", authorKey.privateKeyPath,
-    "--signing-key-id", "author-key",
-  ])
-  assert.equal(result.status, 0)
-  const publication = JSON.parse(result.stdout)
-
-  for (const targetSystem of publication.publicationRecord.systems) {
-    result = runBuilder([
-      "record-build",
-      "--state-root", stateRoot,
-      "--system", targetSystem,
-      "--status", "passed",
-      "--cache-publication-state", "published",
-      "--output-digest", `sha256:${targetSystem.startsWith("x86_64") ? "a".repeat(64) : "b".repeat(64)}`,
-      "--source-digest", publication.sourceRecord.sourceDigest,
-      "--signing-key", firebreakKey.privateKeyPath,
-      "--signing-key-id", "firebreak-key",
-      "--cache-url", "https://cache.firebreak.dev",
-      "firebreak/codex@1.2.3",
-    ])
-    assert.equal(result.status, 0)
+const initializeGitRepository = (packageRoot) => {
+  const gitEnv = {
+    ...process.env,
+    GIT_AUTHOR_NAME: "Firebreak Test",
+    GIT_AUTHOR_EMAIL: "firebreak@example.com",
+    GIT_COMMITTER_NAME: "Firebreak Test",
+    GIT_COMMITTER_EMAIL: "firebreak@example.com",
   }
 
-  const backends = {
-    "x86_64-linux": "cloud-hypervisor",
-    "aarch64-linux": "cloud-hypervisor",
-    "aarch64-darwin": "vfkit",
-  }
-  for (const hostSystem of publication.publicationRecord.hostSystems) {
-    result = runBuilder([
-      "record-validation",
-      "--state-root", stateRoot,
-      "--host-system", hostSystem,
-      "--runtime-backend", backends[hostSystem],
-      "--status", "passed",
-      "--required-capabilities", "interactive-console",
-      "--evidence-links", `artifacts://${hostSystem}`,
-      "firebreak/codex@1.2.3",
-    ])
-    assert.equal(result.status, 0)
-  }
-
-  result = runBuilder([
-    "gate-release",
-    "--state-root", stateRoot,
-    "firebreak/codex@1.2.3",
-  ])
+  let result = spawnSync("git", ["init"], {
+    cwd: packageRoot,
+    encoding: "utf8",
+    env: gitEnv,
+  })
   assert.equal(result.status, 0)
 
-  return {
-    stateRoot,
-  }
+  result = spawnSync("git", ["remote", "add", "origin", "https://github.com/firebreak/example.git"], {
+    cwd: packageRoot,
+    encoding: "utf8",
+    env: gitEnv,
+  })
+  assert.equal(result.status, 0)
+
+  result = spawnSync("git", ["add", "."], {
+    cwd: packageRoot,
+    encoding: "utf8",
+    env: gitEnv,
+  })
+  assert.equal(result.status, 0)
+
+  result = spawnSync("git", ["commit", "-m", "initial"], {
+    cwd: packageRoot,
+    encoding: "utf8",
+    env: gitEnv,
+  })
+  assert.equal(result.status, 0)
 }
 
-const makeFakeNixDir = (tmpRoot) => {
+const makeFakeDoctorNixDir = (tmpRoot) => {
   const binDir = path.join(tmpRoot, "bin")
   const argsFile = path.join(tmpRoot, "nix.args")
   const cwdFile = path.join(tmpRoot, "nix.cwd")
@@ -193,6 +123,54 @@ exit 0
   )
 
   return { binDir, argsFile, cwdFile }
+}
+
+const makeFakeBuildNixDir = (tmpRoot) => {
+  const binDir = path.join(tmpRoot, "bin")
+
+  fs.mkdirSync(binDir, { recursive: true })
+  fs.writeFileSync(
+    path.join(binDir, "nix"),
+    `#!/usr/bin/env sh
+set -eu
+if [ "\${1:-}" = "--version" ]; then
+  printf '%s\\n' 'nix smoke shim'
+  exit 0
+fi
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --accept-flake-config)
+      shift
+      ;;
+    --extra-experimental-features)
+      shift 2
+      ;;
+    --override-input)
+      shift 3
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+if [ "$1" = "build" ]; then
+  printf '%s\\n' '@nix {"action":"start","id":2,"type":105,"text":"building '\\''/nix/store/example.drv'\\''"}' >&2
+  printf '%s\\n' '@nix {"action":"result","id":2,"type":105,"fields":[0,1,1,0]}' >&2
+  printf '%s\\n' '@nix {"action":"stop","id":2}' >&2
+  printf '%s\\n' '[{"drvPath":"/nix/store/example.drv","outputs":{"out":"/nix/store/firebreak-example"}}]'
+  exit 0
+fi
+if [ "$1" = "path-info" ]; then
+  printf '%s\\n' '{"version":3,"storeDir":"/nix/store","info":{"firebreak-example":{"narHash":"sha256-q6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s=","narSize":123,"references":[],"signatures":[]}}}'
+  exit 0
+fi
+printf '%s\\n' "unexpected nix invocation: $*" >&2
+exit 1
+`,
+    { mode: 0o755 }
+  )
+
+  return { binDir }
 }
 
 test("rejects unsupported Linux architectures clearly", () => {
@@ -227,7 +205,7 @@ test("rejects Intel macOS clearly", () => {
 
 test("lists VMs on Apple Silicon macOS without invoking nix", () => {
   const tmpRoot = makeTempRoot()
-  const fakeNix = makeFakeNixDir(tmpRoot)
+  const fakeNix = makeFakeDoctorNixDir(tmpRoot)
   const result = runLauncher({
     args: ["vms"],
     env: {
@@ -256,7 +234,7 @@ test("fails clearly when Nix is missing for workload runs", () => {
 
 test("runs doctor through the packaged shell runtime without invoking nix", () => {
   const tmpRoot = makeTempRoot()
-  const fakeNix = makeFakeNixDir(tmpRoot)
+  const fakeNix = makeFakeDoctorNixDir(tmpRoot)
   const result = runLauncher({
     args: ["doctor", "--json"],
     cwd: tmpRoot,
@@ -269,78 +247,66 @@ test("runs doctor through the packaged shell runtime without invoking nix", () =
   assert.equal(fs.existsSync(fakeNix.cwdFile), false)
 })
 
-test("lists published registry packages when FIREBREAK_REGISTRY_STATE_ROOT is set", () => {
+test("builds a package root through the rebuilt registry and builder products", () => {
   const tmpRoot = makeTempRoot()
-  const fakeNix = makeFakeNixDir(tmpRoot)
-  const publishedPackage = publishReleasedPackage(path.join(tmpRoot, "published"))
+  const packageRoot = createBuildablePackageRoot(tmpRoot)
+  const fakeNix = makeFakeBuildNixDir(tmpRoot)
+
   const result = runLauncher({
-    args: ["vms"],
-    env: {
-      FIREBREAK_REGISTRY_STATE_ROOT: publishedPackage.stateRoot,
-    },
+    args: [
+      "build",
+      packageRoot,
+      "--version",
+      "0.1.0",
+      "--repository-url",
+      "https://github.com/firebreak/example",
+      "--commit",
+      "abc123def456",
+      "--system",
+      "x86_64-linux",
+    ],
     pathEntries: [fakeNix.binDir, process.env.PATH],
   })
 
   assert.equal(result.status, 0)
-  assert.match(result.stdout, /firebreak\/codex/)
-  assert.equal(fs.existsSync(fakeNix.argsFile), false)
+  assert.match(result.stderr, /firebreak build: preparing publication/)
+  assert.match(result.stderr, /firebreak build: building package with Nix/)
+  assert.match(result.stderr, /firebreak-builder: nix: building \/nix\/store\/example\.drv/)
+  assert.match(result.stderr, /firebreak-builder: nix: build progress done=0 expected=1 running=1 failed=0/)
+  assert.match(result.stderr, /firebreak build: completed building package with Nix/)
+  assert.deepEqual(JSON.parse(result.stdout), {
+    package: "firebreak/example",
+    version: "0.1.0",
+    targetSystem: "x86_64-linux",
+    outputPaths: ["/nix/store/firebreak-example"],
+    outputDigests: [`sha256:${"abab".repeat(16)}`],
+    sourceDigest: JSON.parse(result.stdout).sourceDigest,
+    cache: "attic",
+  })
 })
 
-test("searches registry-backed workloads without invoking nix", () => {
+test("build derives repository provenance and a dev version from git when explicit flags are omitted", () => {
   const tmpRoot = makeTempRoot()
-  const fakeNix = makeFakeNixDir(tmpRoot)
-  const publishedPackage = publishReleasedPackage(path.join(tmpRoot, "published"))
+  const packageRoot = createBuildablePackageRoot(tmpRoot)
+  const fakeNix = makeFakeBuildNixDir(tmpRoot)
+
+  initializeGitRepository(packageRoot)
+
   const result = runLauncher({
-    args: ["search", "codex"],
-    env: {
-      FIREBREAK_REGISTRY_STATE_ROOT: publishedPackage.stateRoot,
-    },
+    args: [
+      "build",
+      packageRoot,
+      "--system",
+      "x86_64-linux",
+    ],
     pathEntries: [fakeNix.binDir, process.env.PATH],
   })
 
   assert.equal(result.status, 0)
-  assert.match(result.stdout, /firebreak\/codex/)
-  assert.equal(fs.existsSync(fakeNix.argsFile), false)
-})
-
-test("runs a published registry package through its released launch target", () => {
-  const tmpRoot = makeTempRoot()
-  const fakeNix = makeFakeNixDir(tmpRoot)
-  const publishedPackage = publishReleasedPackage(path.join(tmpRoot, "published"))
-  const result = runLauncher({
-    args: ["run", "firebreak/codex"],
-    env: {
-      FIREBREAK_REGISTRY_STATE_ROOT: publishedPackage.stateRoot,
-    },
-    pathEntries: [fakeNix.binDir, process.env.PATH],
-  })
-
-  assert.equal(result.status, 0)
-  assert.equal(fs.readFileSync(fakeNix.cwdFile, "utf8").trim(), launcherRoot)
-  assert.match(fs.readFileSync(fakeNix.argsFile, "utf8"), /github:skadaai\/firebreak\?dir=products\/runner#firebreak-codex/)
-})
-
-test("does not expose yanked stable releases through registry-backed VM discovery", () => {
-  const tmpRoot = makeTempRoot()
-  const fakeNix = makeFakeNixDir(tmpRoot)
-  const publishedPackage = publishReleasedPackage(path.join(tmpRoot, "published"))
-
-  let result = runRegistry([
-    "yank",
-    "--state-root", publishedPackage.stateRoot,
-    "--reason", "security issue",
-    "firebreak/codex@1.2.3",
-  ])
-  assert.equal(result.status, 0)
-
-  result = runLauncher({
-    args: ["vms"],
-    env: {
-      FIREBREAK_REGISTRY_STATE_ROOT: publishedPackage.stateRoot,
-    },
-    pathEntries: [fakeNix.binDir, process.env.PATH],
-  })
-
-  assert.equal(result.status, 0)
-  assert.doesNotMatch(result.stdout, /firebreak\/codex/)
+  assert.match(result.stderr, /firebreak build: preparing publication/)
+  assert.match(result.stderr, /firebreak build: building package with Nix/)
+  assert.match(result.stderr, /firebreak-builder: nix: building \/nix\/store\/example\.drv/)
+  const output = JSON.parse(result.stdout)
+  assert.equal(output.package, "firebreak/example")
+  assert.match(output.version, /^0\.0\.0-dev\.[a-f0-9]{12}$/)
 })

@@ -18,9 +18,6 @@ on:
       shape:
         description: "Namespace machine shape, for example 2x4 or 6x14"
         required: true
-      pr_number:
-        description: "Optional PR number to check out after the selected ref"
-        required: false
 
 permissions:
   contents: read
@@ -43,12 +40,6 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
-
-      - name: Checkout PR head if pr_number provided
-        if: ${{ inputs.pr_number != '' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh pr checkout ${{ inputs.pr_number }}
 
       - name: Install Nix
         uses: cachix/install-nix-action@v31
@@ -93,12 +84,6 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
-
-      - name: Checkout PR head if pr_number provided
-        if: ${{ inputs.pr_number != '' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh pr checkout ${{ inputs.pr_number }}
 
       - name: Install Nix
         uses: cachix/install-nix-action@v31
@@ -184,12 +169,6 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
-
-      - name: Checkout PR head if pr_number provided
-        if: ${{ inputs.pr_number != '' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh pr checkout ${{ inputs.pr_number }}
 
       - name: Install Nix
         uses: cachix/install-nix-action@v31

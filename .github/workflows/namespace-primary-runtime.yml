@@ -7,10 +7,6 @@ on:
     workflows: ["Firebreak GitHub Fast Checks"]
     types: [completed]
   workflow_dispatch:
-    inputs:
-      pr_number:
-        description: "PR number (e.g. 42) — leave empty to use current branch"
-        required: false
 
 permissions:
   contents: read
@@ -34,12 +30,6 @@ jobs:
         uses: actions/checkout@v6
         with:
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
-
-      - name: Checkout PR head if pr_number provided
-        if: ${{ inputs.pr_number != '' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh pr checkout ${{ inputs.pr_number }}
 
       - name: Render primary runtime matrix
         id: render
@@ -66,12 +56,6 @@ jobs:
         uses: actions/checkout@v6
         with:
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
-
-      - name: Checkout PR head if pr_number provided
-        if: ${{ inputs.pr_number != '' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh pr checkout ${{ inputs.pr_number }}
 
       - name: Install Nix
         uses: cachix/install-nix-action@v31

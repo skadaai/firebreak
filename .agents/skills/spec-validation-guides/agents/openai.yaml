@@ -1,0 +1,4 @@
+interface:
+  display_name: "Spec validation guides"
+  short_description: "Create or update spec VALIDATION.md guides"
+  default_prompt: "Use $spec-validation-guides to create or update a spec VALIDATION.md before closing a spec."

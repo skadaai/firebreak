@@ -63,6 +63,8 @@ export const validateSourceRecord = (value) => {
 export const validatePublicationRecord = (value) => {
   expectPlainObject(value, "publicationRecord")
 
+  const systems = expectStringArray(value.systems, "publicationRecord.systems")
+
   return {
     package: parsePackageReference(value.package).package,
     version: expectNonEmptyString(value.version, "publicationRecord.version"),
@@ -71,7 +73,8 @@ export const validatePublicationRecord = (value) => {
     channel: expectEnum(value.channel, "publicationRecord.channel", PUBLICATION_CHANNELS),
     sourceDigest: normalizeDigest(value.sourceDigest, "publicationRecord.sourceDigest"),
     manifestDigest: normalizeDigest(value.manifestDigest, "publicationRecord.manifestDigest"),
-    systems: expectStringArray(value.systems, "publicationRecord.systems"),
+    systems,
+    hostSystems: expectStringArray(value.hostSystems || systems, "publicationRecord.hostSystems"),
     requiredCapabilities: expectStringArray(
       value.requiredCapabilities || [],
       "publicationRecord.requiredCapabilities"

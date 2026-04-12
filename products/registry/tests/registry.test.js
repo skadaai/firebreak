@@ -56,6 +56,7 @@ const createPackageRoot = (tmpRoot, manifestOverrides = {}) => {
     commit: "abc123def456",
     channel: "stable",
     systems: ["x86_64-linux", "aarch64-linux"],
+    hostSystems: ["x86_64-linux", "aarch64-linux", "aarch64-darwin"],
     requiredCapabilities: ["interactive-console"],
     source: {
       include: [
@@ -117,6 +118,10 @@ test("publishes a package with explicit namespace ownership and inspectable prov
 
   const inspectedPublication = JSON.parse(result.stdout)
   assert.equal(inspectedPublication.publicationRecord.author, "maintainer@example.com")
+  assert.deepEqual(
+    inspectedPublication.publicationRecord.hostSystems,
+    ["x86_64-linux", "aarch64-linux", "aarch64-darwin"]
+  )
 
   result = runRegistry({
     args: ["list", "--state-root", stateRoot],

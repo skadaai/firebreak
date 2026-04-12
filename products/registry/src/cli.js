@@ -2,6 +2,7 @@ import fs from "node:fs"
 import path from "node:path"
 
 import {
+  signRecord,
   parsePackageReference,
   validatePackageVersionRecord,
   validatePublicationRecord,
@@ -19,9 +20,6 @@ import {
   hashFile,
   buildSourceClosure,
 } from "./source-closure.js"
-import {
-  signRecord,
-} from "./signatures.js"
 
 const parseArgs = (args) => {
   const positionals = []
@@ -171,6 +169,7 @@ const commands = {
       sourceDigest: sourceClosure.sourceDigest,
       manifestDigest,
       systems: publishManifest.value.systems,
+      hostSystems: publishManifest.value.hostSystems || publishManifest.value.systems,
       requiredCapabilities: publishManifest.value.requiredCapabilities || [],
     }
 

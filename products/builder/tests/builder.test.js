@@ -1,0 +1,223 @@
+import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
+import crypto from "node:crypto"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import test from "node:test"
+import { fileURLToPath } from "node:url"
+
+const testFilePath = fileURLToPath(import.meta.url)
+const testDirectory = path.dirname(testFilePath)
+const monorepoRoot = path.resolve(testDirectory, "..", "..", "..")
+const registryBin = path.join(monorepoRoot, "products", "registry", "bin", "firebreak-registry.js")
+const builderBin = path.join(monorepoRoot, "products", "builder", "bin", "firebreak-builder.js")
+
+const makeTempRoot = () => fs.mkdtempSync(path.join(os.tmpdir(), "firebreak-builder-test-"))
+
+const runRegistry = (args) => spawnSync(process.execPath, [registryBin, ...args], {
+  cwd: monorepoRoot,
+  encoding: "utf8",
+})
+
+const runBuilder = (args) => spawnSync(process.execPath, [builderBin, ...args], {
+  cwd: monorepoRoot,
+  encoding: "utf8",
+})
+
+const createSigningKeys = (tmpRoot, prefix) => {
+  const keyPair = crypto.generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+  })
+
+  const privateKeyPath = path.join(tmpRoot, `${prefix}-private.pem`)
+  const publicKeyPath = path.join(tmpRoot, `${prefix}-public.pem`)
+  fs.writeFileSync(privateKeyPath, keyPair.privateKey.export({ format: "pem", type: "pkcs1" }))
+  fs.writeFileSync(publicKeyPath, keyPair.publicKey.export({ format: "pem", type: "pkcs1" }))
+
+  return {
+    privateKeyPath,
+    publicKeyPath,
+  }
+}
+
+const createPackageRoot = (tmpRoot) => {
+  const packageRoot = path.join(tmpRoot, "package")
+  fs.mkdirSync(path.join(packageRoot, "src"), { recursive: true })
+  fs.writeFileSync(path.join(packageRoot, "firebreak.nix"), "{ }\n")
+  fs.writeFileSync(path.join(packageRoot, "README.md"), "# Example\n")
+  fs.writeFileSync(path.join(packageRoot, "src", "tool.sh"), "echo ok\n")
+  fs.mkdirSync(path.join(packageRoot, ".git"))
+  fs.writeFileSync(path.join(packageRoot, "firebreak.publish.json"), `${JSON.stringify({
+    package: "firebreak/codex",
+    version: "1.2.3",
+    description: "Codex package",
+    license: "MIT",
+    homepage: "https://example.com/codex",
+    repositoryUrl: "https://github.com/firebreak/codex",
+    commit: "abc123def456",
+    channel: "stable",
+    systems: ["x86_64-linux", "aarch64-linux"],
+    hostSystems: ["x86_64-linux", "aarch64-linux", "aarch64-darwin"],
+    requiredCapabilities: ["interactive-console"],
+    source: {
+      include: ["firebreak.nix", "firebreak.publish.json", "README.md", "src"],
+    },
+  }, null, 2)}\n`)
+
+  return packageRoot
+}
+
+const publishPackage = ({ stateRoot, packageRoot, authorKey }) => {
+  let result = runRegistry(["init", "--state-root", stateRoot])
+  assert.equal(result.status, 0)
+  result = runRegistry(["create-namespace", "--state-root", stateRoot, "--namespace", "firebreak", "--owner", "maintainer@example.com"])
+  assert.equal(result.status, 0)
+  result = runRegistry([
+    "publish",
+    "--state-root", stateRoot,
+    "--package-root", packageRoot,
+    "--author", "maintainer@example.com",
+    "--signing-key", authorKey.privateKeyPath,
+    "--signing-key-id", "author-key",
+  ])
+  assert.equal(result.status, 0)
+  return JSON.parse(result.stdout)
+}
+
+test("publishes a stable release only after all declared builds and validations pass", () => {
+  const tmpRoot = makeTempRoot()
+  const stateRoot = path.join(tmpRoot, "state")
+  const packageRoot = createPackageRoot(tmpRoot)
+  const authorKey = createSigningKeys(tmpRoot, "author")
+  const firebreakKey = createSigningKeys(tmpRoot, "firebreak")
+  const publication = publishPackage({ stateRoot, packageRoot, authorKey })
+
+  let result = runBuilder([
+    "record-guest-artifact",
+    "--state-root", stateRoot,
+    "--guest-architecture", "x86_64-linux",
+    "--boot-base", "interactive",
+    "--runtime-version", "2026.04",
+    "--contract-version", "1",
+    "--artifact-digest", `sha256:${"1".repeat(64)}`,
+  ])
+  assert.equal(result.status, 0)
+
+  result = runBuilder([
+    "record-guest-artifact",
+    "--state-root", stateRoot,
+    "--guest-architecture", "aarch64-linux",
+    "--boot-base", "interactive",
+    "--runtime-version", "2026.04",
+    "--contract-version", "1",
+    "--artifact-digest", `sha256:${"2".repeat(64)}`,
+  ])
+  assert.equal(result.status, 0)
+
+  for (const targetSystem of publication.publicationRecord.systems) {
+    result = runBuilder([
+      "record-build",
+      "--state-root", stateRoot,
+      "--system", targetSystem,
+      "--status", "passed",
+      "--cache-publication-state", "published",
+      "--output-digest", `sha256:${targetSystem.startsWith("x86_64") ? "a".repeat(64) : "b".repeat(64)}`,
+      "--source-digest", publication.sourceRecord.sourceDigest,
+      "--signing-key", firebreakKey.privateKeyPath,
+      "--signing-key-id", "firebreak-key",
+      "--cache-url", "https://cache.firebreak.dev",
+      "firebreak/codex@1.2.3",
+    ])
+    assert.equal(result.status, 0)
+  }
+
+  const backends = {
+    "x86_64-linux": "cloud-hypervisor",
+    "aarch64-linux": "cloud-hypervisor",
+    "aarch64-darwin": "vfkit",
+  }
+  for (const hostSystem of publication.publicationRecord.hostSystems) {
+    result = runBuilder([
+      "record-validation",
+      "--state-root", stateRoot,
+      "--host-system", hostSystem,
+      "--runtime-backend", backends[hostSystem],
+      "--status", "passed",
+      "--required-capabilities", "interactive-console",
+      "--evidence-links", `artifacts://${hostSystem}`,
+      "firebreak/codex@1.2.3",
+    ])
+    assert.equal(result.status, 0)
+  }
+
+  result = runBuilder([
+    "gate-release",
+    "--state-root", stateRoot,
+    "firebreak/codex@1.2.3",
+  ])
+  assert.equal(result.status, 0)
+
+  const releaseRecord = JSON.parse(result.stdout)
+  assert.equal(releaseRecord.status, "published")
+
+  result = runBuilder([
+    "inspect",
+    "--state-root", stateRoot,
+    "firebreak/codex@1.2.3",
+  ])
+  assert.equal(result.status, 0)
+  const builderState = JSON.parse(result.stdout)
+  assert.equal(builderState.releaseRecord.status, "published")
+  assert.ok(builderState.validationRecords["aarch64-darwin"])
+})
+
+test("rejects stable release when the declared matrix is incomplete", () => {
+  const tmpRoot = makeTempRoot()
+  const stateRoot = path.join(tmpRoot, "state")
+  const packageRoot = createPackageRoot(tmpRoot)
+  const authorKey = createSigningKeys(tmpRoot, "author")
+  const firebreakKey = createSigningKeys(tmpRoot, "firebreak")
+  const publication = publishPackage({ stateRoot, packageRoot, authorKey })
+
+  let result = runBuilder([
+    "record-build",
+    "--state-root", stateRoot,
+    "--system", "x86_64-linux",
+    "--status", "passed",
+    "--cache-publication-state", "published",
+    "--output-digest", `sha256:${"a".repeat(64)}`,
+    "--source-digest", publication.sourceRecord.sourceDigest,
+    "--signing-key", firebreakKey.privateKeyPath,
+    "--signing-key-id", "firebreak-key",
+    "--cache-url", "https://cache.firebreak.dev",
+    "firebreak/codex@1.2.3",
+  ])
+  assert.equal(result.status, 0)
+
+  result = runBuilder([
+    "record-validation",
+    "--state-root", stateRoot,
+    "--host-system", "x86_64-linux",
+    "--runtime-backend", "cloud-hypervisor",
+    "--status", "passed",
+    "--required-capabilities", "interactive-console",
+    "--evidence-links", "artifacts://x86_64-linux",
+    "firebreak/codex@1.2.3",
+  ])
+  assert.equal(result.status, 0)
+
+  result = runBuilder([
+    "gate-release",
+    "--state-root", stateRoot,
+    "firebreak/codex@1.2.3",
+  ])
+  assert.equal(result.status, 0)
+
+  const releaseRecord = JSON.parse(result.stdout)
+  assert.equal(releaseRecord.status, "rejected")
+  assert.deepEqual(
+    releaseRecord.missingSystems.sort(),
+    ["aarch64-darwin", "aarch64-linux"].sort()
+  )
+})

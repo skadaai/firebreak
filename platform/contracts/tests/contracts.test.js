@@ -87,6 +87,7 @@ test("validates publication records", () => {
     sourceDigest: digestA,
     manifestDigest: digestB,
     systems: ["x86_64-linux", "aarch64-linux"],
+    hostSystems: ["x86_64-linux", "aarch64-linux", "aarch64-darwin"],
     requiredCapabilities: ["interactive-console"],
     authorSignature: {
       keyId: "author-key",
@@ -95,6 +96,7 @@ test("validates publication records", () => {
   })
 
   assert.deepEqual(publicationRecord.systems, ["x86_64-linux", "aarch64-linux"])
+  assert.deepEqual(publicationRecord.hostSystems, ["x86_64-linux", "aarch64-linux", "aarch64-darwin"])
 })
 
 test("validates build and release records", () => {

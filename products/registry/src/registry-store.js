@@ -7,25 +7,16 @@ import {
   readJsonFile,
   writeJsonFile,
 } from "./fs-utils.js"
-
-const getNamespacePath = (stateRoot, namespace) => path.join(stateRoot, "namespaces", `${namespace}.json`)
-
-const getPackageRoot = (stateRoot, packageName) => {
-  const [scope, name] = packageName.split("/")
-  return path.join(stateRoot, "packages", scope, name)
-}
-
-const getPackageMetadataPath = (stateRoot, packageName) => (
-  path.join(getPackageRoot(stateRoot, packageName), "package.json")
-)
-
-const getVersionRoot = (stateRoot, packageName, version) => (
-  path.join(getPackageRoot(stateRoot, packageName), "versions", version)
-)
+import {
+  getNamespacePath as getSharedNamespacePath,
+  getPackageMetadataPath as getSharedPackageMetadataPath,
+  getPackageRoot as getSharedPackageRoot,
+  getVersionRoot as getSharedVersionRoot,
+} from "../../../platform/contracts/index.js"
 
 export const createRegistryState = (stateRoot) => {
-  ensureDirectory(path.join(stateRoot, "namespaces"))
-  ensureDirectory(path.join(stateRoot, "packages"))
+  ensureDirectory(path.dirname(getSharedNamespacePath(stateRoot, "_bootstrap")))
+  ensureDirectory(path.dirname(path.dirname(getSharedPackageRoot(stateRoot, "bootstrap/example"))))
 }
 
 export const createNamespace = ({
@@ -33,7 +24,7 @@ export const createNamespace = ({
   namespace,
   owner,
 }) => {
-  const namespacePath = getNamespacePath(stateRoot, namespace)
+  const namespacePath = getSharedNamespacePath(stateRoot, namespace)
   if (pathExists(namespacePath)) {
     throw new Error(`namespace already exists: ${namespace}`)
   }
@@ -50,7 +41,7 @@ export const readNamespace = ({
   stateRoot,
   namespace,
 }) => {
-  const namespacePath = getNamespacePath(stateRoot, namespace)
+  const namespacePath = getSharedNamespacePath(stateRoot, namespace)
   if (!pathExists(namespacePath)) {
     throw new Error(`unknown namespace: ${namespace}`)
   }
@@ -65,9 +56,9 @@ export const upsertPackageVersion = ({
   publicationRecord,
   sourceFiles,
 }) => {
-  const packageRoot = getPackageRoot(stateRoot, packageVersionRecord.package)
-  const packageMetadataPath = getPackageMetadataPath(stateRoot, packageVersionRecord.package)
-  const versionRoot = getVersionRoot(stateRoot, packageVersionRecord.package, packageVersionRecord.version)
+  const packageRoot = getSharedPackageRoot(stateRoot, packageVersionRecord.package)
+  const packageMetadataPath = getSharedPackageMetadataPath(stateRoot, packageVersionRecord.package)
+  const versionRoot = getSharedVersionRoot(stateRoot, packageVersionRecord.package, packageVersionRecord.version)
 
   ensureDirectory(packageRoot)
   ensureDirectory(versionRoot)
@@ -101,7 +92,7 @@ export const readPackageVersion = ({
   packageName,
   version,
 }) => {
-  const versionRoot = getVersionRoot(stateRoot, packageName, version)
+  const versionRoot = getSharedVersionRoot(stateRoot, packageName, version)
   if (!pathExists(versionRoot)) {
     throw new Error(`unknown package version: ${packageName}@${version}`)
   }
@@ -117,7 +108,7 @@ export const readPackageVersion = ({
 export const listPackages = ({
   stateRoot,
 }) => {
-  const packagesRoot = path.join(stateRoot, "packages")
+  const packagesRoot = getSharedPackageRoot(stateRoot, "bootstrap/example").replace("/bootstrap/example", "")
   if (!pathExists(packagesRoot)) {
     return []
   }

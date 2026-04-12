@@ -1,0 +1,177 @@
+const test = require("node:test")
+const assert = require("node:assert/strict")
+
+const {
+  classifyReference,
+  formatPackageReference,
+  parsePackageReference,
+  validateGuestArtifactRecord,
+  validateHostValidationRecord,
+  validatePackageBuildRecord,
+  validatePackageVersionRecord,
+  validatePublicationRecord,
+  validatePublicArtifactRecord,
+  validateReleaseRecord,
+  validateSourceRecord,
+} = require("..")
+
+const digestA = `sha256:${"a".repeat(64)}`
+const digestB = `sha256:${"b".repeat(64)}`
+
+test("classifies canonical package references", () => {
+  assert.deepEqual(parsePackageReference("firebreak/codex@1.2.3+sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), {
+    kind: "package",
+    reference: "firebreak/codex@1.2.3+sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    scope: "firebreak",
+    name: "codex",
+    package: "firebreak/codex",
+    version: "1.2.3",
+    digest: digestA,
+  })
+})
+
+test("classifies explicit local paths and explicit VCS refs before package refs", () => {
+  assert.equal(classifyReference("./examples/reviewer").kind, "path")
+  assert.equal(classifyReference("github:firebreak-labs/example").kind, "source")
+})
+
+test("rejects bare names", () => {
+  assert.throws(
+    () => classifyReference("codex"),
+    /explicit local path, an explicit VCS source, or a canonical scope\/name package reference/
+  )
+})
+
+test("formats canonical package references", () => {
+  assert.equal(
+    formatPackageReference({
+      packageName: "firebreak/codex",
+      version: "1.2.3",
+      digest: digestA,
+    }),
+    "firebreak/codex@1.2.3+sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  )
+})
+
+test("validates publication records", () => {
+  const packageVersionRecord = validatePackageVersionRecord({
+    package: "firebreak/codex",
+    version: "1.2.3",
+    description: "Codex package",
+    license: "MIT",
+    homepage: "https://example.com/codex",
+    repositoryUrl: "https://github.com/firebreak/codex",
+  })
+
+  assert.equal(packageVersionRecord.package, "firebreak/codex")
+
+  const sourceRecord = validateSourceRecord({
+    package: "firebreak/codex",
+    version: "1.2.3",
+    repositoryUrl: "https://github.com/firebreak/codex",
+    commit: "abc123",
+    packageRoot: "packages/codex",
+    sourceDigest: digestA,
+    manifestPath: "packages/codex/firebreak.publish.json",
+    manifestDigest: digestB,
+  })
+
+  assert.equal(sourceRecord.sourceDigest, digestA)
+
+  const publicationRecord = validatePublicationRecord({
+    package: "firebreak/codex",
+    version: "1.2.3",
+    author: "maintainer@example.com",
+    submittedAt: "2026-04-12T00:00:00Z",
+    channel: "stable",
+    sourceDigest: digestA,
+    manifestDigest: digestB,
+    systems: ["x86_64-linux", "aarch64-linux"],
+    requiredCapabilities: ["interactive-console"],
+    authorSignature: {
+      keyId: "author-key",
+      signature: "signed-publication",
+    },
+  })
+
+  assert.deepEqual(publicationRecord.systems, ["x86_64-linux", "aarch64-linux"])
+})
+
+test("validates build and release records", () => {
+  const guestArtifactRecord = validateGuestArtifactRecord({
+    runtimeVersion: "2026.04",
+    guestArchitecture: "aarch64-linux",
+    bootBase: "interactive",
+    contractVersion: "1",
+    artifactDigest: digestA,
+  })
+
+  assert.equal(guestArtifactRecord.bootBase, "interactive")
+
+  const packageBuildRecord = validatePackageBuildRecord({
+    package: "firebreak/codex",
+    version: "1.2.3",
+    sourceDigest: digestA,
+    targetSystem: "aarch64-linux",
+    status: "passed",
+    outputDigests: [digestB],
+    cachePublicationState: "published",
+  })
+
+  assert.equal(packageBuildRecord.status, "passed")
+
+  const hostValidationRecord = validateHostValidationRecord({
+    package: "firebreak/codex",
+    version: "1.2.3",
+    hostSystem: "aarch64-darwin",
+    runtimeBackend: "vfkit",
+    requiredCapabilities: ["interactive-console"],
+    status: "passed",
+    evidenceLinks: ["artifacts://run-123"],
+  })
+
+  assert.equal(hostValidationRecord.hostSystem, "aarch64-darwin")
+
+  const publicArtifactRecord = validatePublicArtifactRecord({
+    package: "firebreak/codex",
+    version: "1.2.3",
+    system: "aarch64-linux",
+    sourceDigest: digestA,
+    outputDigests: [digestB],
+    validationStatus: "passed",
+    firebreakSignature: {
+      keyId: "firebreak-key",
+      signature: "signed-output",
+    },
+    cacheUrl: "https://cache.firebreak.dev",
+  })
+
+  assert.equal(publicArtifactRecord.validationStatus, "passed")
+
+  const releaseRecord = validateReleaseRecord({
+    package: "firebreak/codex",
+    version: "1.2.3",
+    channel: "stable",
+    status: "published",
+    missingSystems: [],
+    failureReasons: [],
+  })
+
+  assert.equal(releaseRecord.status, "published")
+})
+
+test("fails clearly on invalid digests", () => {
+  assert.throws(
+    () => validateSourceRecord({
+      package: "firebreak/codex",
+      version: "1.2.3",
+      repositoryUrl: "https://github.com/firebreak/codex",
+      commit: "abc123",
+      packageRoot: "packages/codex",
+      sourceDigest: "sha256:bad",
+      manifestPath: "packages/codex/firebreak.publish.json",
+      manifestDigest: digestB,
+    }),
+    /sourceRecord.sourceDigest must use sha256/
+  )
+})

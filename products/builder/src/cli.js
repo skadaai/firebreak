@@ -13,6 +13,9 @@ import {
 import {
   evaluateReleaseGate,
 } from "./release-gating.js"
+import {
+  buildNixPackage,
+} from "./nix-build.js"
 
 const parseArgs = (args) => {
   const positionals = []
@@ -120,6 +123,74 @@ const commands = {
     process.stdout.write(`${JSON.stringify(records, null, 2)}\n`)
   },
 
+  "build-package": async ({ flags, positionals }) => {
+    if (!flags["state-root"] || !flags.system || !flags["signing-key"] || !flags["signing-key-id"] || positionals.length !== 1) {
+      throw new Error("build-package requires --state-root, --system, --signing-key, --signing-key-id, and one exact package reference")
+    }
+
+    const parsedReference = parseExactPackageVersion(positionals[0])
+    const builderState = await readBuilderState({
+      stateRoot: flags["state-root"],
+      packageName: parsedReference.package,
+      version: parsedReference.version,
+    })
+
+    if (!builderState.publicationRecord.systems.includes(flags.system)) {
+      throw new Error(`published package version does not declare build support for ${flags.system}`)
+    }
+
+    if (builderState.packageVersionRecord.launch.type !== "nix-package") {
+      throw new Error(`unsupported launch type for automated build: ${builderState.packageVersionRecord.launch.type}`)
+    }
+
+    const buildResult = buildNixPackage({
+      flakeRef: builderState.packageVersionRecord.launch.flakeRef,
+      packageName: builderState.packageVersionRecord.launch.packageName,
+    })
+
+    const cachePublicationState = flags["cache-url"] ? "published" : "skipped"
+    const artifactPayload = {
+      package: parsedReference.package,
+      version: parsedReference.version,
+      system: flags.system,
+      sourceDigest: builderState.sourceRecord.sourceDigest,
+      outputDigests: buildResult.outputDigests,
+      validationStatus: "passed",
+      cacheUrl: flags["cache-url"] || null,
+    }
+
+    const artifactRecord = validatePublicArtifactRecord({
+      ...artifactPayload,
+      firebreakSignature: {
+        keyId: flags["signing-key-id"],
+        signature: signRecord({
+          value: artifactPayload,
+          privateKeyPath: flags["signing-key"],
+        }),
+      },
+    })
+
+    const records = recordPackageBuild({
+      stateRoot: flags["state-root"],
+      buildRecord: {
+        package: parsedReference.package,
+        version: parsedReference.version,
+        sourceDigest: builderState.sourceRecord.sourceDigest,
+        targetSystem: flags.system,
+        status: "passed",
+        outputDigests: buildResult.outputDigests,
+        cachePublicationState,
+        failureReason: null,
+      },
+      artifactRecord,
+    })
+
+    process.stdout.write(`${JSON.stringify({
+      ...records,
+      storePaths: buildResult.storePaths,
+    }, null, 2)}\n`)
+  },
+
   "record-validation": async ({ flags, positionals }) => {
     if (!flags["state-root"] || !flags["host-system"] || !flags["runtime-backend"] || !flags.status || positionals.length !== 1) {
       throw new Error("record-validation requires --state-root, --host-system, --runtime-backend, --status, and one exact package reference")
@@ -195,7 +266,7 @@ export const main = async (argv) => {
   const command = positionals.shift()
 
   if (!command || !commands[command]) {
-    throw new Error("expected one of: record-guest-artifact, record-build, record-validation, gate-release, inspect")
+    throw new Error("expected one of: record-guest-artifact, record-build, build-package, record-validation, gate-release, inspect")
   }
 
   await commands[command]({

@@ -20,9 +20,13 @@ const runRegistry = (args) => spawnSync(process.execPath, [registryBin, ...args]
   encoding: "utf8",
 })
 
-const runBuilder = (args) => spawnSync(process.execPath, [builderBin, ...args], {
+const runBuilder = (args, env = {}) => spawnSync(process.execPath, [builderBin, ...args], {
   cwd: monorepoRoot,
   encoding: "utf8",
+  env: {
+    ...process.env,
+    ...env,
+  },
 })
 
 const createSigningKeys = (tmpRoot, prefix) => {
@@ -39,6 +43,36 @@ const createSigningKeys = (tmpRoot, prefix) => {
   return {
     privateKeyPath,
     publicKeyPath,
+  }
+}
+
+const makeFakeNixDir = (tmpRoot) => {
+  const binDir = path.join(tmpRoot, "bin")
+  const argsFile = path.join(tmpRoot, "nix.args.json")
+
+  fs.mkdirSync(binDir, { recursive: true })
+  fs.writeFileSync(
+    path.join(binDir, "nix"),
+    `#!/usr/bin/env sh
+set -eu
+printf '%s\\n' "$@" >"${argsFile}"
+if [ "\${1:-}" = "build" ]; then
+  printf '%s\\n' '[{"outputs":{"out":"/nix/store/fake-codex-out"}}]'
+  exit 0
+fi
+if [ "\${1:-}" = "path-info" ]; then
+  printf '%s\\n' '{"/nix/store/fake-codex-out":{"narHash":"sha256-q6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s="}}'
+  exit 0
+fi
+printf '%s\\n' "unexpected nix invocation: $*" >&2
+exit 1
+`,
+    { mode: 0o755 }
+  )
+
+  return {
+    binDir,
+    argsFile,
   }
 }
 
@@ -280,4 +314,36 @@ test("publishes preview releases even when the declared matrix is incomplete", (
     releaseRecord.missingSystems.sort(),
     ["aarch64-darwin", "aarch64-linux", "x86_64-linux"].sort()
   )
+})
+
+test("build-package records build outputs from nix", () => {
+  const tmpRoot = makeTempRoot()
+  const stateRoot = path.join(tmpRoot, "state")
+  const packageRoot = createPackageRoot(tmpRoot)
+  const authorKey = createSigningKeys(tmpRoot, "author")
+  const firebreakKey = createSigningKeys(tmpRoot, "firebreak")
+  const fakeNix = makeFakeNixDir(tmpRoot)
+  publishPackage({ stateRoot, packageRoot, authorKey })
+
+  const result = runBuilder([
+    "build-package",
+    "--state-root", stateRoot,
+    "--system", "x86_64-linux",
+    "--signing-key", firebreakKey.privateKeyPath,
+    "--signing-key-id", "firebreak-key",
+    "--cache-url", "https://cache.firebreak.dev",
+    "firebreak/codex@1.2.3",
+  ], {
+    PATH: `${fakeNix.binDir}${path.delimiter}${process.env.PATH}`,
+  })
+  assert.equal(result.status, 0)
+
+  const buildOutput = JSON.parse(result.stdout)
+  assert.deepEqual(buildOutput.storePaths, ["/nix/store/fake-codex-out"])
+  assert.deepEqual(
+    buildOutput.buildRecord.outputDigests,
+    [`sha256:${"ab".repeat(32)}`]
+  )
+  assert.equal(buildOutput.buildRecord.cachePublicationState, "published")
+  assert.match(fs.readFileSync(fakeNix.argsFile, "utf8"), /path-info/)
 })

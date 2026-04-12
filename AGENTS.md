@@ -2,9 +2,10 @@
 
 ## Project Structure & Module Organization
 
-This repository is a multi-product monorepo. The currently implemented product is the runner:
+This repository is a multi-product monorepo. The currently implemented products are the runner and the npm launcher:
 
 - [`products/runner/flake.nix`](./products/runner/flake.nix): runner flake inputs and output assembly.
+- [`products/launcher-npm/`](./products/launcher-npm): npm launcher product with thin Node entrypoints and npm publishing metadata.
 - [`products/runner/nix/flake-support.nix`](./products/runner/nix/flake-support.nix): runner flake helper builders and rendering helpers.
 - [`products/runner/nix/outputs/`](./products/runner/nix/outputs): runner flake output assembly for modules, configurations, packages, and checks.
 - [`products/runner/modules/base/`](./products/runner/modules/base): shared Firebreak VM runtime, with `module.nix`, shared guest-side helpers, and the generic smoke template.
@@ -19,6 +20,7 @@ This repository is a multi-product monorepo. The currently implemented product i
 - [`engineering/TERMINOLOGY.md`](./engineering/TERMINOLOGY.md): canonical glossary for `tool`, `package`, `workload`, `worker`, and `state`.
 - [`UPSTREAM_REPOS.md`](./engineering/UPSTREAM_REPOS.md): preferred `ask_question` targets for the technologies used in this repository.
 - [`products/runner/guides/`](./products/runner/guides): runner guides for tasks that require manual setup or human intervention.
+- [`products/launcher-npm/guides/`](./products/launcher-npm/guides): npm launcher guides for publishing and release operations.
 - [`.github/workflows/`](./.github/workflows): hosted CI checks and the self-hosted KVM smoke workflow.
 - [`products/runner/flake.lock`](./products/runner/flake.lock): pinned runner inputs.
 - VM volume images such as `firebreak-codex-var.img`: persistent guest `/var` volumes created by the runner.
@@ -41,13 +43,13 @@ There is no separate application `src/` tree yet. Keep shared behavior in the ba
   Builds the underlying declared runner without launching the VM.
 - `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#firebreak-test-smoke-codex`
   Runs the lightweight host-side smoke test against the interactive Codex VM.
-- `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#dev-flow-test-smoke-loop`
-  Runs the bounded autonomous change-loop smoke against isolated Firebreak workspaces.
 - `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#firebreak`
   Runs the top-level Firebreak CLI with the human-facing surface.
+- `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#dev-flow-test-smoke-loop`
+  Runs the bounded autonomous change-loop smoke against the internal skill-owned dev-flow packages.
 - `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' flake check ./products/runner`
   Runs flake evaluation checks. Use this before submitting changes.
-- `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#dev-flow -- loop run ...`
+- `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#dev-flow-loop -- run ...`
   Runs the bounded development-flow loop against an existing isolated workspace, recording plan, policy, validation, review, and commit evidence.
 - GitHub Actions
   - `.github/workflows/github-fast-checks.yml` runs the hosted fail-fast checks.

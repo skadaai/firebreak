@@ -1,11 +1,11 @@
 @spec-007
 Feature: CLI and naming contract
 
-  Scenario: Development workflow commands live in the separate dev-flow CLI
+  Scenario: Development workflow commands live outside the public firebreak CLI
     Given the Firebreak CLI is installed
     When an operator asks for command help
     Then the top-level command list should expose only the human-facing Firebreak surface
-    And the separate dev-flow CLI should route workspace, validate, and loop operations
+    And the internal dev-flow tooling should route workspace, validate, and loop operations
 
   Scenario: The host-side isolated checkout concept is named workspace
     Given the host-side isolated work contract is available

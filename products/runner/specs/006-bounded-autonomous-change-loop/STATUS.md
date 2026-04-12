@@ -11,13 +11,13 @@ Completed.
 
 ## What has landed
 
-- `dev-flow loop run` now records a machine-readable attempt plan tied to a tracked spec and isolated workspace
+- `dev-flow-loop run` now records a machine-readable attempt plan tied to a tracked spec and isolated workspace
 - the loop harness enforces bounded write-scope policy before validation or commit
 - the loop harness runs required validation suites through the task layer and stops with blocked audit output on blocked or failed validation
 - the loop harness performs a review pass that persists diff, status, conflict, and diff-check evidence before commit
 - the loop harness can create a bounded audit-backed commit with deterministic author metadata
 - the dev-flow loop smoke covers successful, validation-blocked, and policy-blocked attempt paths
-- the separate dev-flow CLI and agent guidance now document the loop command surface
+- the skill-owned dev-flow tooling and agent guidance now document the loop command surface
 
 ## What remains open
 

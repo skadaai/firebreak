@@ -39,9 +39,9 @@ Use this as the top-level skill for non-trivial autonomous work in this branch. 
 
 ## Command Surface
 
-- Use `dev-flow workspace ...` to create, inspect, and close workspaces.
-- Use `dev-flow validate run ...` for named validation suites.
-- Use `dev-flow loop run ...` only after the slice, workspace, and validation suites are explicit.
+- Use `dev-flow-workspace ...` to create, inspect, and close workspaces.
+- Use `dev-flow-validate run ...` for named validation suites.
+- Use `dev-flow-loop run ...` only after the slice, workspace, and validation suites are explicit.
 - For concrete command shapes, see [references/commands.md](references/commands.md).
 - For workspace and branch naming shapes, see [references/naming.md](references/naming.md).
 

@@ -100,23 +100,7 @@
       }
     },
     {
-      "package": "firebreak-test-smoke-npx-launcher",
-      "supportedSystems": ["x86_64-linux", "aarch64-linux", "aarch64-darwin"],
-      "features": {
-        "virtualization": false,
-        "secondaryArchRepresentative": true
-      }
-    },
-    {
       "package": "firebreak-test-smoke-firebreak-cli-surface",
-      "supportedSystems": ["x86_64-linux", "aarch64-linux", "aarch64-darwin"],
-      "features": {
-        "virtualization": false,
-        "secondaryArchRepresentative": false
-      }
-    },
-    {
-      "package": "dev-flow-test-smoke-cli-surface",
       "supportedSystems": ["x86_64-linux", "aarch64-linux", "aarch64-darwin"],
       "features": {
         "virtualization": false,

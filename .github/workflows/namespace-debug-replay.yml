@@ -58,12 +58,6 @@ jobs:
           extra_nix_config: |
             system-features = nixos-test benchmark big-parallel kvm
 
-      - name: Set up Node for launcher smoke
-        if: inputs.package == 'firebreak-test-smoke-npx-launcher'
-        uses: actions/setup-node@v6
-        with:
-          node-version: '20'
-
       - name: Run replay package
         run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#${{ inputs.package }}
 
@@ -156,12 +150,6 @@ jobs:
           print("KVM_CREATE_VM succeeded")
           PY
 
-      - name: Set up Node for launcher smoke
-        if: inputs.package == 'firebreak-test-smoke-npx-launcher'
-        uses: actions/setup-node@v6
-        with:
-          node-version: '20'
-
       - name: Run replay package
         run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#${{ inputs.package }}
 
@@ -207,12 +195,6 @@ jobs:
         uses: cachix/install-nix-action@v31
         with:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Set up Node for launcher smoke
-        if: inputs.package == 'firebreak-test-smoke-npx-launcher'
-        uses: actions/setup-node@v6
-        with:
-          node-version: '20'
 
       - name: Run replay package
         run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#${{ inputs.package }}

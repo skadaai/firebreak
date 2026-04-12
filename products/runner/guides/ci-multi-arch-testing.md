@@ -189,10 +189,8 @@ If a smaller shape is later proven, lower the workflow entry and update this lis
 - runs only after `Firebreak Namespace Primary Runtime` succeeds
 - `aarch64-linux`
   - `firebreak-test-smoke-codex-version`
-  - `firebreak-test-smoke-npx-launcher`
 - `aarch64-darwin`
   - package/check evaluation for Apple Silicon exports
-  - `firebreak-test-smoke-npx-launcher`
 
 ### `Firebreak Namespace Full Arch Sweep`
 
@@ -238,4 +236,4 @@ When adding or changing a workflow job:
 
 - Do not append `github.run-id` or `job.priority` inline to the `nscloud-*` machine label. Those are separate runner labels; putting them into the machine label string makes the label invalid.
 - Keep Unix domain sockets out of uploaded CI artifact paths. Upload actions may fail with `ENXIO` when they try to archive live `*.socket` files.
-- `firebreak-test-smoke-npx-launcher` is intentionally a host-entry smoke. It expects `node` on `PATH` from the workflow environment and should not pull `nodejs` through Nix just to run the smoke.
+- `products/launcher-npm` owns the npm launcher test matrix. Keep launcher CI separate from the runner smoke catalog.

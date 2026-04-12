@@ -12,7 +12,7 @@ Implementation in progress.
 ## What has landed
 
 - the top-level `firebreak` CLI is being narrowed to the human-facing surface
-- the separate `dev-flow` CLI now owns workspace, validation, and loop commands
+- skill-owned `dev-flow-*` tooling now owns workspace, validation, and loop commands
 - the host-side isolated checkout concept is named `workspace` and the bounded loop unit is named `attempt`
 - workflow packages now use `dev-flow-*` names
 - docs, workflows, and agent guidance are being updated to the new command and naming contract
@@ -30,4 +30,4 @@ Implementation in progress.
 ## History
 
 - 2026-03-23: Spec created to govern the human/internal CLI split, the `task` rename, and the package/test naming migration.
-- 2026-04-02: Revised the spec to separate attempts from workspaces and to move development workflow commands into the separate `dev-flow` CLI.
+- 2026-04-02: Revised the spec to separate attempts from workspaces and to move development workflow commands into skill-owned `dev-flow-*` tooling.

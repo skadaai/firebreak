@@ -26,14 +26,14 @@ firebreak run claude-code -- --help
 
 `firebreak vms` lists the public VM workloads. `firebreak run <vm>` launches one of them through the existing Firebreak VM packages. The public `firebreak` CLI does not expose development-flow plumbing.
 
-## dev-flow CLI
+## Internal Dev-Flow Tooling
 
-Use `dev-flow` for development-flow commands such as isolated workspace management, validation, and bounded attempts.
+The development-flow command family is internal. Its implementations now live under the matching `.agents/skills/*/scripts/` directories and the runner exposes them as internal Nix packages.
 
 ```sh
-nix run .#dev-flow -- workspace create --workspace-id spec-005-main --branch dev-flow/spec-005-main
-nix run .#dev-flow -- validate run test-smoke-codex
-nix run .#dev-flow -- loop run --workspace-id spec-005-main --spec specs/005-isolated-work-tasks/SPEC.md --plan "..." --validation-suite test-smoke-codex-version
+nix run .#dev-flow-workspace -- create --workspace-id spec-005-main --branch dev-flow/spec-005-main
+nix run .#dev-flow-validate -- run test-smoke-codex
+nix run .#dev-flow-loop -- run --workspace-id spec-005-main --spec specs/005-isolated-work-tasks/SPEC.md --plan "..." --validation-suite test-smoke-codex-version
 ```
 
 Use one workspace per spec line. Reuse that workspace for sequential work on the same spec, and start a new workspace when the work moves to a different spec or unrelated maintenance line.
@@ -85,12 +85,9 @@ The launcher:
 
 - checks that the host is Linux on `x86_64` or `aarch64`, or Apple Silicon macOS on `arm64`
 - checks that `nix` is installed and callable
-- checks that `/dev/kvm` is usable before non-diagnostic commands on Linux hosts
 - uses the local Firebreak checkout automatically when you run it inside a cloned Firebreak repo
 - falls back to `github:skadaai/firebreak` when no local Firebreak checkout is present
 - forwards all arguments to the existing Bash Firebreak CLI through `nix run`
-
-Firebreak also ships a thin `npx dev-flow ...` launcher for the development-flow CLI.
 
 Terminology:
 

@@ -1,0 +1,73 @@
+name: Firebreak Launcher NPM Publish
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'products/launcher-npm/**'
+      - '.github/workflows/launcher-npm-publish.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: launcher-npm-publish-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    name: Publish npm launcher
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '20'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Run launcher tests
+        run: npm --prefix products/launcher-npm test
+
+      - name: Verify staged npm pack
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage_dir=$(mktemp -d)
+          cp -LR products/launcher-npm/. "$stage_dir/"
+          cd "$stage_dir"
+          npm pack --json >/dev/null
+
+      - name: Decide whether this version needs publishing
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          pkg_name=$(node -p "require('./products/launcher-npm/package.json').name")
+          pkg_version=$(node -p "require('./products/launcher-npm/package.json').version")
+          echo "name=$pkg_name" >> "$GITHUB_OUTPUT"
+          echo "version=$pkg_version" >> "$GITHUB_OUTPUT"
+
+          if npm view "${pkg_name}@${pkg_version}" version >/dev/null 2>&1; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "Version ${pkg_version} is already published for ${pkg_name}; skipping."
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish launcher package
+        if: steps.version.outputs.publish == 'true'
+        shell: bash
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          stage_dir=$(mktemp -d)
+          cp -LR products/launcher-npm/. "$stage_dir/"
+          cd "$stage_dir"
+          npm publish --access public

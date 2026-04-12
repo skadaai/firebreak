@@ -19,7 +19,6 @@ last_updated: 2026-03-24
 - run `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' flake check` on `x86_64-linux`
 - run `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' flake check` on `aarch64-linux`
 - run `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run .#firebreak-test-smoke-codex-version` on both supported Linux host architectures
-- run `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run .#firebreak-test-smoke-npx-launcher` on both supported Linux host architectures
 - manually verify `nix run .#firebreak-codex` on an `aarch64-linux` host with usable KVM access
 
 ## Dependencies
@@ -28,12 +27,12 @@ last_updated: 2026-03-24
 - shared flake helper builders in [nix/flake-support.nix](../../nix/flake-support.nix)
 - package wiring in [nix/outputs/packages.nix](../../nix/outputs/packages.nix)
 - check wiring in [nix/outputs/checks.nix](../../nix/outputs/checks.nix)
-- launcher preflight behavior in [bin/firebreak.js](../../bin/firebreak.js)
+- launcher preflight behavior in [firebreak.js](../../../launcher-npm/bin/firebreak.js)
 - runtime and validation scripts under [modules/base/](../../modules/base/)
 
 ## Current status
 
-Implemented in the bounded workspace checkout, with flake evaluation and launcher smoke validation completed. Real `aarch64-linux` runtime validation on KVM hardware remains open.
+Implemented in the bounded workspace checkout, with flake evaluation completed. Real `aarch64-linux` runtime validation on KVM hardware remains open.
 
 ## Open questions
 

@@ -6,7 +6,7 @@ command=${1:-}
 usage() {
   cat <<'EOF' >&2
 usage:
-  dev-flow loop run \
+  dev-flow-loop run \
     --workspace-id ID \
     --spec PATH \
     --plan TEXT \
@@ -570,7 +570,7 @@ case "$command" in
     usage
     ;;
   *)
-    echo "unknown dev-flow loop subcommand: $command" >&2
+    echo "unknown dev-flow-loop subcommand: $command" >&2
     usage
     ;;
 esac

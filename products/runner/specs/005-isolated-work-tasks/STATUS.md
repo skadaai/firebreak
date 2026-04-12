@@ -11,7 +11,7 @@ Completed.
 
 ## What has landed
 
-- `dev-flow workspace` supports `create`, `show`, `validate`, and `close`
+- `dev-flow-workspace` supports `create`, `show`, `validate`, and `close`
 - each workspace gets an isolated worktree, runtime root, VM-state root, artifact root, and metadata root
 - workspace creation overlays the current primary-checkout changes into the new worktree so in-progress implementation can be validated there
 - workspace validation runs against the workspace checkout rather than the repository primary checkout

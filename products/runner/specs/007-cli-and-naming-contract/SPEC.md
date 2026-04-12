@@ -7,7 +7,7 @@ last_updated: 2026-04-02
 
 ## Problem
 
-Firebreak's command and package surfaces still blur together the human-facing product CLI and the automation-oriented development-flow CLI.
+Firebreak's command and package surfaces still blur together the human-facing product CLI and the automation-oriented development-flow tooling.
 
 That causes four forms of confusion:
 
@@ -27,10 +27,10 @@ Without a clear contract, the interface keeps drifting and users have to memoriz
 
 ## Goals
 
-- separate the human CLI from the internal development-flow CLI
+- separate the human CLI from the internal development-flow tooling
 - separate attempt terminology from workspace terminology
 - define one stable glossary for `tool`, `workload`, `worker`, and `state`
-- move development-flow commands to a dedicated `dev-flow` CLI
+- move development-flow commands into skill-owned scripts and focused `dev-flow-*` packages
 - define one naming grammar that works across CLI arguments, Nix packages, checks, docs, and file names
 - make test artifacts visibly tests first, instead of normal commands with a trailing suffix
 
@@ -74,7 +74,7 @@ It defines the command grammar and naming grammar for Firebreak's exported surfa
 The intended landing shape is:
 
 - `firebreak` exposes a human-oriented top-level surface
-- `dev-flow` exposes the automation-oriented workspace, validation, and loop surface
+- skill-owned scripts and focused `dev-flow-*` packages expose the automation-oriented workspace, validation, and loop surface
 - the host-side isolated checkout concept is named `workspace`
 - bounded change execution is named `attempt`
 - development-flow packages use `dev-flow` names
@@ -84,7 +84,7 @@ The intended landing shape is:
 ## Requirements
 
 - The system shall reserve the top-level `firebreak` command for human-facing entrypoints.
-- When a command primarily exists for development-flow plumbing or automation, the system shall place it under the separate `dev-flow` CLI instead of the `firebreak` CLI.
+- When a command primarily exists for development-flow plumbing or automation, the system shall keep it out of the public `firebreak` CLI and place it in skill-owned scripts or focused `dev-flow-*` packages instead.
 - When a host-side isolated checkout is represented in the CLI, docs, or machine-readable output, the system shall name that concept `workspace`.
 - When a bounded change execution is represented in the CLI, docs, or machine-readable output, the system shall name that concept `attempt`.
 - When the docs or CLI refer to a VM-contained program, the system shall name that concept `tool`.
@@ -104,7 +104,7 @@ The intended landing shape is:
 ## Acceptance criteria
 
 - The top-level `firebreak` CLI exposes only the human-facing surface.
-- The `dev-flow` CLI exposes workspace, validate, and loop commands.
+- Focused `dev-flow-*` packages expose workspace, validate, and loop commands without an aggregate public `dev-flow` launcher.
 - The command surface uses `workspace` and `attempt` where the old interface blurred those concepts together.
 - Development-flow package names use the `dev-flow-` prefix.
 - Smoke packages and suite names use the `test-smoke-...` grammar.

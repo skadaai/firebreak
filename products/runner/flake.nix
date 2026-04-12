@@ -71,8 +71,6 @@
             mkWorkloadVersionSmokePackage
             mkCloudJobPackage
             mkCloudSmokePackage
-            mkDevFlowCliPackage
-            mkDevFlowCliSurfaceSmokePackage
             mkCredentialSlotSmokePackage
             mkToolCredentialSlotSmokePackage
             mkFirebreakCliSurfaceSmokePackage
@@ -84,7 +82,6 @@
             mkFirebreakCliPackage
             mkLoopPackage
             mkLoopSmokePackage
-            mkNpxLauncherSmokePackage
             mkProjectConfigSmokePackage
             mkRunnerPackage
             mkSmokePackage

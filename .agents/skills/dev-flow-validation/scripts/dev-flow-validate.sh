@@ -10,7 +10,7 @@ suite_command=""
 
 usage() {
   cat <<'EOF' >&2
-usage: dev-flow validate run SUITE [--state-dir PATH]
+usage: dev-flow-validate run SUITE [--state-dir PATH]
 
 Named suites:
   test-fixture-validation-pass
@@ -60,7 +60,7 @@ case "$command" in
     usage
     ;;
   *)
-    echo "unknown dev-flow validate subcommand: $command" >&2
+    echo "unknown dev-flow-validate subcommand: $command" >&2
     usage
     ;;
 esac

@@ -31,13 +31,22 @@ run_flake=$repo_root/scripts/run-flake.sh
 branch_suffix=$(basename "$loop_tmp_dir" | tr '.' '-')
 spec_path=specs/006-bounded-autonomous-change-loop/SPEC.md
 
-dev_flow_cmd() {
+workspace_cmd() {
   DEV_FLOW_STATE_DIR="$state_dir" \
     DEV_FLOW_WORKSPACE_ROOT="$workspace_root" \
     DEV_FLOW_SHARED_ROOT="$shared_root" \
     FIREBREAK_TMPDIR="$loop_tmp_dir/tmp" \
     NIX_CONFIG="$nix_config" \
-    bash "$run_flake" run .#dev-flow -- "$@"
+    bash "$run_flake" run .#dev-flow-workspace -- "$@"
+}
+
+loop_cmd() {
+  DEV_FLOW_STATE_DIR="$state_dir" \
+    DEV_FLOW_WORKSPACE_ROOT="$workspace_root" \
+    DEV_FLOW_SHARED_ROOT="$shared_root" \
+    FIREBREAK_TMPDIR="$loop_tmp_dir/tmp" \
+    NIX_CONFIG="$nix_config" \
+    bash "$run_flake" run .#dev-flow-loop -- "$@"
 }
 
 extract_json_field() {
@@ -49,15 +58,15 @@ extract_json_field() {
 close_workspace() {
   workspace_id=$1
   disposition=$2
-  dev_flow_cmd workspace close --workspace-id "$workspace_id" --disposition "$disposition" --cleanup-workspace >/dev/null
+  workspace_cmd close --workspace-id "$workspace_id" --disposition "$disposition" --cleanup-workspace >/dev/null
 }
 
 success_branch="dev-flow/spec-006-success-$branch_suffix"
 success_validation_suite=test-fixture-validation-pass
-success_output=$(dev_flow_cmd workspace create --workspace-id spec-006-success --branch "$success_branch" --owner smoke)
+success_output=$(workspace_cmd create --workspace-id spec-006-success --branch "$success_branch" --owner smoke)
 success_workspace=$(extract_json_field "$success_output" workspace_path)
 printf '%s\n' '# loop smoke' >"$success_workspace/LOOP_SMOKE.md"
-success_summary=$(dev_flow_cmd loop run \
+success_summary=$(loop_cmd run \
   --workspace-id spec-006-success \
   --attempt-id success-run \
   --spec "$spec_path" \
@@ -88,11 +97,11 @@ close_workspace spec-006-success committed
 
 validation_branch="dev-flow/spec-006-validation-$branch_suffix"
 blocked_validation_suite=test-fixture-validation-blocked
-validation_output=$(dev_flow_cmd workspace create --workspace-id spec-006-validation --branch "$validation_branch" --owner smoke)
+validation_output=$(workspace_cmd create --workspace-id spec-006-validation --branch "$validation_branch" --owner smoke)
 validation_workspace=$(extract_json_field "$validation_output" workspace_path)
 printf '%s\n' '# validation blocked' >"$validation_workspace/VALIDATION_BLOCKED.md"
 set +e
-validation_summary=$(dev_flow_cmd loop run \
+validation_summary=$(loop_cmd run \
   --workspace-id spec-006-validation \
   --attempt-id validation-blocked-run \
   --spec "$spec_path" \
@@ -116,10 +125,10 @@ fi
 close_workspace spec-006-validation blocked
 
 policy_branch="dev-flow/spec-006-policy-$branch_suffix"
-dev_flow_cmd workspace create --workspace-id spec-006-policy --branch "$policy_branch" --owner smoke >/dev/null
+workspace_cmd create --workspace-id spec-006-policy --branch "$policy_branch" --owner smoke >/dev/null
 set +e
 policy_summary=$(
-  dev_flow_cmd loop run \
+  loop_cmd run \
     --workspace-id spec-006-policy \
     --attempt-id policy-blocked-run \
     --spec "$spec_path" \
@@ -144,7 +153,7 @@ fi
 close_workspace spec-006-policy blocked
 
 shared_escape_branch="dev-flow/spec-006-shared-escape-$branch_suffix"
-shared_escape_output=$(dev_flow_cmd workspace create --workspace-id spec-006-shared-escape --branch "$shared_escape_branch" --owner smoke)
+shared_escape_output=$(workspace_cmd create --workspace-id spec-006-shared-escape --branch "$shared_escape_branch" --owner smoke)
 shared_escape_workspace=$(extract_json_field "$shared_escape_output" workspace_path)
 shared_escape_root=$loop_tmp_dir/shared-escape-root
 mkdir -p "$shared_escape_root/probe"
@@ -153,7 +162,7 @@ ln -s "$shared_escape_root" "$shared_escape_workspace/.codex"
 printf '%s\n' 'escape' >"$shared_escape_workspace/.codex/probe/escape.txt"
 set +e
 shared_escape_summary=$(
-  dev_flow_cmd loop run \
+  loop_cmd run \
     --workspace-id spec-006-shared-escape \
     --attempt-id shared-escape-run \
     --spec "$spec_path" \
@@ -177,11 +186,11 @@ if ! [ -f "$shared_escape_plan_path" ] || ! [ -f "$shared_escape_audit_root/revi
 fi
 close_workspace spec-006-shared-escape blocked
 runtime_branch="dev-flow/spec-006-runtime-$branch_suffix"
-dev_flow_cmd workspace create --workspace-id spec-006-runtime --branch "$runtime_branch" --owner smoke >/dev/null
+workspace_cmd create --workspace-id spec-006-runtime --branch "$runtime_branch" --owner smoke >/dev/null
 set +e
 runtime_summary=$(
   DEV_FLOW_MAX_RUNTIME_SECS=1 \
-    dev_flow_cmd loop run \
+    loop_cmd run \
       --workspace-id spec-006-runtime \
       --attempt-id runtime-blocked-run \
       --spec "$spec_path" \
@@ -206,11 +215,11 @@ fi
 close_workspace spec-006-runtime blocked
 
 parallel_branch="dev-flow/spec-006-parallel-$branch_suffix"
-dev_flow_cmd workspace create --workspace-id spec-006-parallel --branch "$parallel_branch" --owner smoke >/dev/null
+workspace_cmd create --workspace-id spec-006-parallel --branch "$parallel_branch" --owner smoke >/dev/null
 set +e
 parallel_summary=$(
   DEV_FLOW_MAX_PARALLELISM=0 \
-    dev_flow_cmd loop run \
+    loop_cmd run \
       --workspace-id spec-006-parallel \
       --attempt-id parallel-blocked-run \
       --spec "$spec_path" \
@@ -234,4 +243,4 @@ if ! [ -f "$parallel_plan_path" ] || ! [ -f "$parallel_audit_root/policy.log" ];
 fi
 close_workspace spec-006-parallel blocked
 
-printf '%s\n' "dev-flow loop smoke test passed"
+printf '%s\n' "dev-flow-loop smoke test passed"

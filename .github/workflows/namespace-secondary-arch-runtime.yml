@@ -199,12 +199,6 @@ jobs:
           print("KVM_CREATE_VM succeeded")
           PY
 
-      - name: Set up Node for launcher smoke
-        if: matrix.package == 'firebreak-test-smoke-npx-launcher'
-        uses: actions/setup-node@v6
-        with:
-          node-version: '20'
-
       - name: Run arm64-linux representative runtime coverage
         run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#${{ matrix.package }}
 
@@ -279,12 +273,6 @@ jobs:
           nix --accept-flake-config --extra-experimental-features 'nix-command flakes' eval ./products/runner#packages.aarch64-darwin.firebreak-codex.name --raw
           nix --accept-flake-config --extra-experimental-features 'nix-command flakes' eval ./products/runner#packages.aarch64-darwin.firebreak-claude-code.name --raw
           nix --accept-flake-config --extra-experimental-features 'nix-command flakes' eval ./products/runner#checks.aarch64-darwin.firebreak-codex-system.drvPath --raw
-
-      - name: Set up Node for launcher smoke
-        if: matrix.package == 'firebreak-test-smoke-npx-launcher'
-        uses: actions/setup-node@v6
-        with:
-          node-version: '20'
 
       - name: Run arm64-darwin representative vfkit coverage
         run: nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#${{ matrix.package }}

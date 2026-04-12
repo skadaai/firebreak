@@ -28,7 +28,7 @@ workspace_cmd() {
     DEV_FLOW_WORKSPACE_ROOT="$workspace_root" \
     DEV_FLOW_SHARED_ROOT="$shared_root" \
     FIREBREAK_TMPDIR="$workspace_tmp_dir/tmp" \
-    bash "$run_flake" run .#dev-flow -- workspace "$@"
+    bash "$run_flake" run .#dev-flow-workspace -- "$@"
 }
 
 extract_json_field() {
@@ -150,4 +150,4 @@ if ! printf '%s\n' "$close_two_output" | grep -q '"status": "closed"'; then
   exit 1
 fi
 
-printf '%s\n' "dev-flow workspace smoke test passed"
+printf '%s\n' "dev-flow-workspace smoke test passed"

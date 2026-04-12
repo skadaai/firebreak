@@ -45,7 +45,6 @@ This MVP is intentionally narrower than full platform parity. It is the first pr
 - run `bash ./scripts/run-flake.sh eval .#packages.aarch64-darwin.firebreak-codex.name --raw`
 - run `bash ./scripts/run-flake.sh eval .#packages.aarch64-darwin.firebreak-claude-code.name --raw`
 - run `bash ./scripts/run-flake.sh eval .#checks.aarch64-darwin.firebreak-codex-system.drvPath --raw`
-- run `bash ./scripts/run-flake.sh run .#firebreak-test-smoke-npx-launcher`
 - manually validate on a real Apple Silicon Mac:
   - `nix run .#firebreak-codex`
   - `FIREBREAK_LAUNCH_MODE=shell nix run .#firebreak-codex`
@@ -60,11 +59,11 @@ This MVP is intentionally narrower than full platform parity. It is the first pr
 - base VM configuration in [modules/base/module.nix](../../modules/base/module.nix)
 - local profile behavior in [modules/profiles/local/module.nix](../../modules/profiles/local/module.nix)
 - local host wrapper behavior in [modules/profiles/local/host/run-wrapper.sh](../../modules/profiles/local/host/run-wrapper.sh)
-- launcher behavior in [bin/firebreak.js](../../bin/firebreak.js)
+- launcher behavior in [firebreak.js](../../../launcher-npm/bin/firebreak.js)
 
 ## Current status
 
-Implemented in the workspace checkout, with flake evaluation and launcher smoke validation completed. Real Apple Silicon runtime validation on hardware remains open.
+Implemented in the workspace checkout, with flake evaluation completed. Real Apple Silicon runtime validation on hardware remains open.
 
 ## Open questions
 

@@ -12,7 +12,7 @@ Firebreak's local VM surface currently assumes a single host platform: `x86_64-l
 That assumption is embedded in:
 
 - top-level flake output assembly
-- launcher preflight checks
+- launcher host-gating behavior
 - runner patching for QEMU CPU and KVM behavior
 - validation and diagnostics wording
 - repository documentation and CI expectations
@@ -32,7 +32,7 @@ This makes Firebreak unavailable on Linux hosts that can plausibly run the same 
 - keep Linux as the required host operating system for this changeset
 - preserve a Linux NixOS guest model for local workloads
 - separate host-system concerns from guest-system concerns in the flake architecture
-- make launcher, validation, and documentation reflect the expanded Linux host contract
+- make launcher validation, diagnostics, and documentation reflect the expanded Linux host contract
 
 ## Non-goals
 
@@ -73,7 +73,7 @@ The intended landing shape is:
 - `nix run .#firebreak-codex` and `nix run .#firebreak-claude-code` evaluate on both `x86_64-linux` and `aarch64-linux` hosts.
 - flake output wiring clearly distinguishes host-system package assembly from Linux guest construction.
 - generic runner patching no longer assumes x86 CPU feature flags.
-- launcher preflight checks accept both `x64` and `arm64` Linux hosts and continue rejecting unsupported host operating systems.
+- launcher validation accepts both `x64` and `arm64` Linux hosts and continues rejecting unsupported host operating systems.
 - diagnostics and validation still identify missing KVM access as a capability issue on supported Linux hosts.
 - repository docs describe `x86_64-linux` and `aarch64-linux` as supported local host targets.
 
@@ -86,7 +86,7 @@ The intended landing shape is:
 - [AGENTS.md](../../../AGENTS.md)
 - current [flake.nix](../../flake.nix)
 - current [nix/flake-support.nix](../../nix/flake-support.nix)
-- current [bin/firebreak.js](../../bin/firebreak.js)
+- current [firebreak.js](../../../launcher-npm/bin/firebreak.js)
 
 ### Risks
 

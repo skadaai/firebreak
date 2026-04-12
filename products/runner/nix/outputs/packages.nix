@@ -10,8 +10,6 @@
   mkWorkloadVersionSmokePackage,
   mkCloudJobPackage,
   mkCloudSmokePackage,
-  mkDevFlowCliPackage,
-  mkDevFlowCliSurfaceSmokePackage,
   mkCredentialSlotSmokePackage,
   mkToolCredentialSlotSmokePackage,
   mkFirebreakCliSurfaceSmokePackage,
@@ -23,7 +21,6 @@
   mkFirebreakCliPackage,
   mkLoopPackage,
   mkLoopSmokePackage,
-  mkNpxLauncherSmokePackage,
   mkProjectConfigSmokePackage,
   mkRunnerPackage,
   mkSmokePackage,
@@ -135,16 +132,8 @@ in
     name = "firebreak-test-smoke-project-config-and-doctor";
   };
 
-  firebreak-test-smoke-npx-launcher = mkNpxLauncherSmokePackage {
-    name = "firebreak-test-smoke-npx-launcher";
-  };
-
   firebreak-test-smoke-firebreak-cli-surface = mkFirebreakCliSurfaceSmokePackage {
     name = "firebreak-test-smoke-firebreak-cli-surface";
-  };
-
-  dev-flow-test-smoke-cli-surface = mkDevFlowCliSurfaceSmokePackage {
-    name = "dev-flow-test-smoke-cli-surface";
   };
 
   firebreak-worker-bridge-probe = mkWorkerFirebreakBridgeProbePackage {
@@ -255,9 +244,6 @@ in
       publicWorkloadManifest;
   };
 
-  dev-flow = mkDevFlowCliPackage {
-    name = "dev-flow";
-  };
 } // lib.optionalAttrs (hostIsLinux && includeCloud) {
   firebreak-internal-runner-codex-cloud = localVmArtifacts.firebreak-codex-cloud.runnerPackage;
   firebreak-internal-runner-claude-code-cloud = localVmArtifacts.firebreak-claude-code-cloud.runnerPackage;

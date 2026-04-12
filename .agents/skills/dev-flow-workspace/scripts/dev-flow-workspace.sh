@@ -9,10 +9,10 @@ command=${1:-}
 usage() {
   cat <<'EOF' >&2
 usage:
-  dev-flow workspace create --workspace-id ID --branch BRANCH [--owner NAME] [--base-ref REF] [--resume]
-  dev-flow workspace show --workspace-id ID
-  dev-flow workspace validate --workspace-id ID SUITE
-  dev-flow workspace close --workspace-id ID --disposition VALUE [--cleanup-workspace]
+  dev-flow-workspace create --workspace-id ID --branch BRANCH [--owner NAME] [--base-ref REF] [--resume]
+  dev-flow-workspace show --workspace-id ID
+  dev-flow-workspace validate --workspace-id ID SUITE
+  dev-flow-workspace close --workspace-id ID --disposition VALUE [--cleanup-workspace]
 EOF
   exit 1
 }
@@ -594,7 +594,7 @@ case "$command" in
     usage
     ;;
   *)
-    echo "unknown dev-flow workspace subcommand: $command" >&2
+    echo "unknown dev-flow-workspace subcommand: $command" >&2
     usage
     ;;
 esac

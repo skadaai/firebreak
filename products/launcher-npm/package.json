@@ -1,7 +1,7 @@
 {
   "name": "firebreak",
   "version": "0.0.1",
-  "description": "Thin npx launchers for the Firebreak and dev-flow Nix CLIs",
+  "description": "Thin npx launcher for the Firebreak Nix CLI",
   "repository": {
     "type": "git",
     "url": "https://github.com/skadaai/firebreak.git"
@@ -21,8 +21,13 @@
     "ora": "^8.2.0"
   },
   "bin": {
-    "firebreak": "./bin/firebreak.js",
-    "dev-flow": "./bin/dev-flow.js"
+    "firebreak": "./bin/firebreak.js"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "files": [
     "bin",

@@ -102,7 +102,7 @@ jobs:
         run: |
           set -euo pipefail
           # Temporary check start
-          if [ -e /dev/kvm ]; then
+          if [ "${{ needs.arm64-linux-kvm-probe.outputs.kvm_state }}" != "missing" ]; then
             echo "arm64-linux Namespace runner finally got support for /dev/kvm on the assigned runtime host!"
             echo "Please remove this whole check block from the workflow!!!"
             echo "Detected state: ${{ needs.arm64-linux-kvm-probe.outputs.kvm_state }}"

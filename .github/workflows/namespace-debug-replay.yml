@@ -101,6 +101,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Temporary check start
+          if [ -e /dev/kvm ]; then
+            echo "arm64-linux Namespace runner finally got support for /dev/kvm on the assigned runtime host!"
+            echo "Please remove this whole check block from the workflow!!!"
+            echo "Detected state: ${{ needs.arm64-linux-kvm-probe.outputs.kvm_state }}"
+            exit 1
+          else
+            echo "arm64-linux Namespace runner is still missing /dev/kvm on the assigned runtime host as expected."
+            echo "Detected state: ${{ needs.arm64-linux-kvm-probe.outputs.kvm_state }}"
+            echo "We're skipping the arm64-linux runtime test for now as expected since KVM is required and not available, but the runner is correctly configured to report its absence instead of causing a hard failure."
+            exit 0
+          fi
+          # Temporary check end [remove me after arm64-linux Namespace runners have /dev/kvm support]
+
           if ! [ -e /dev/kvm ]; then
             echo "arm64-linux Namespace runner is missing /dev/kvm on the assigned runtime host."
             exit 1

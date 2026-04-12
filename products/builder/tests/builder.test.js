@@ -61,6 +61,12 @@ const createPackageRoot = (tmpRoot) => {
     systems: ["x86_64-linux", "aarch64-linux"],
     hostSystems: ["x86_64-linux", "aarch64-linux", "aarch64-darwin"],
     requiredCapabilities: ["interactive-console"],
+    launch: {
+      type: "nix-package",
+      description: "Codex local Firebreak VM",
+      flakeRef: "github:skadaai/firebreak?dir=products/runner",
+      packageName: "firebreak-codex",
+    },
     source: {
       include: ["firebreak.nix", "firebreak.publish.json", "README.md", "src"],
     },
@@ -167,6 +173,8 @@ test("publishes a stable release only after all declared builds and validations 
 
   const releaseRecord = JSON.parse(result.stdout)
   assert.equal(releaseRecord.status, "published")
+  assert.equal(releaseRecord.launch.packageName, "firebreak-codex")
+  assert.ok(releaseRecord.sourceSnapshotPath.endsWith(path.join("versions", "1.2.3", "source-snapshot")))
 
   result = runBuilder([
     "inspect",
@@ -177,6 +185,8 @@ test("publishes a stable release only after all declared builds and validations 
   const builderState = JSON.parse(result.stdout)
   assert.equal(builderState.releaseRecord.status, "published")
   assert.ok(builderState.validationRecords["aarch64-darwin"])
+  assert.equal(builderState.packageVersionRecord.launch.packageName, "firebreak-codex")
+  assert.equal(fs.readFileSync(path.join(builderState.sourceSnapshotPath, "src", "tool.sh"), "utf8"), "echo ok\n")
 })
 
 test("rejects stable release when the declared matrix is incomplete", () => {

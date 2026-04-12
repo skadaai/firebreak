@@ -78,6 +78,22 @@ export const buildSourceClosure = ({
   }
 }
 
+export const copySourceClosure = ({
+  packageRoot,
+  files,
+  destinationRoot,
+}) => {
+  fs.rmSync(destinationRoot, { recursive: true, force: true })
+  fs.mkdirSync(destinationRoot, { recursive: true })
+
+  for (const relativeFile of files) {
+    const sourcePath = path.join(packageRoot, relativeFile)
+    const destinationPath = path.join(destinationRoot, relativeFile)
+    fs.mkdirSync(path.dirname(destinationPath), { recursive: true })
+    fs.copyFileSync(sourcePath, destinationPath)
+  }
+}
+
 export const hashFile = (targetPath) => {
   const hash = crypto.createHash("sha256")
   hash.update(fs.readFileSync(targetPath))

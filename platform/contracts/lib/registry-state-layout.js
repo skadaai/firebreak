@@ -19,6 +19,10 @@ export const getVersionRecordPath = (stateRoot, packageName, version, recordName
   path.join(getVersionRoot(stateRoot, packageName, version), `${recordName}.json`)
 )
 
+export const getVersionSourceSnapshotRoot = (stateRoot, packageName, version) => (
+  path.join(getVersionRoot(stateRoot, packageName, version), "source-snapshot")
+)
+
 export const getVersionBuildPath = (stateRoot, packageName, version, targetSystem) => (
   path.join(getVersionRoot(stateRoot, packageName, version), "builds", `${targetSystem}.json`)
 )

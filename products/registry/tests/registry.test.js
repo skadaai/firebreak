@@ -59,6 +59,12 @@ const createPackageRoot = (tmpRoot, manifestOverrides = {}) => {
     systems: ["x86_64-linux", "aarch64-linux"],
     hostSystems: ["x86_64-linux", "aarch64-linux", "aarch64-darwin"],
     requiredCapabilities: ["interactive-console"],
+    launch: {
+      type: "nix-package",
+      description: "Codex local Firebreak VM",
+      flakeRef: "github:skadaai/firebreak?dir=products/runner",
+      packageName: "firebreak-codex",
+    },
     source: {
       include: [
         "firebreak.nix",
@@ -111,6 +117,7 @@ test("publishes a package with explicit namespace ownership and inspectable prov
   const publicationOutput = JSON.parse(result.stdout)
   assert.equal(publicationOutput.packageVersionRecord.package, "firebreak/codex")
   assert.match(publicationOutput.sourceRecord.sourceDigest, /^sha256:[a-f0-9]{64}$/)
+  assert.equal(publicationOutput.packageVersionRecord.launch.packageName, "firebreak-codex")
   assert.deepEqual(publicationOutput.sourceFiles, [
     "README.md",
     "firebreak.nix",
@@ -125,6 +132,11 @@ test("publishes a package with explicit namespace ownership and inspectable prov
 
   const inspectedPublication = JSON.parse(result.stdout)
   assert.equal(inspectedPublication.publicationRecord.author, "maintainer@example.com")
+  assert.ok(fs.existsSync(inspectedPublication.sourceSnapshotPath))
+  assert.equal(
+    fs.readFileSync(path.join(inspectedPublication.sourceSnapshotPath, "src", "tool.sh"), "utf8"),
+    "echo ok\n"
+  )
   assert.deepEqual(
     inspectedPublication.publicationRecord.hostSystems,
     ["x86_64-linux", "aarch64-linux", "aarch64-darwin"]
@@ -137,6 +149,111 @@ test("publishes a package with explicit namespace ownership and inspectable prov
   const packages = JSON.parse(result.stdout)
   assert.equal(packages.length, 1)
   assert.deepEqual(packages[0].versions, ["1.2.3"])
+})
+
+test("resolves the latest published stable release when the version is omitted", () => {
+  const tmpRoot = makeTempRoot()
+  const stateRoot = path.join(tmpRoot, "state")
+  const signingKeys = createSigningKeys(tmpRoot)
+
+  let result = runRegistry({
+    args: ["init", "--state-root", stateRoot],
+  })
+  assert.equal(result.status, 0)
+
+  result = runRegistry({
+    args: [
+      "create-namespace",
+      "--state-root", stateRoot,
+      "--namespace", "firebreak",
+      "--owner", "maintainer@example.com",
+      "--public-key", signingKeys.publicKeyPath,
+    ],
+  })
+  assert.equal(result.status, 0)
+
+  const stablePackageRoot = createPackageRoot(path.join(tmpRoot, "stable"), {
+    version: "1.2.3",
+    channel: "stable",
+  })
+  result = runRegistry({
+    args: [
+      "publish",
+      "--state-root", stateRoot,
+      "--package-root", stablePackageRoot,
+      "--author", "maintainer@example.com",
+      "--signing-key", signingKeys.privateKeyPath,
+      "--signing-key-id", "author-key",
+    ],
+  })
+  assert.equal(result.status, 0)
+
+  const previewPackageRoot = createPackageRoot(path.join(tmpRoot, "preview"), {
+    version: "1.3.0-beta.1",
+    channel: "preview",
+  })
+  result = runRegistry({
+    args: [
+      "publish",
+      "--state-root", stateRoot,
+      "--package-root", previewPackageRoot,
+      "--author", "maintainer@example.com",
+      "--signing-key", signingKeys.privateKeyPath,
+      "--signing-key-id", "author-key",
+    ],
+  })
+  assert.equal(result.status, 0)
+
+  const versionRoot = path.join(stateRoot, "packages", "firebreak", "codex", "versions")
+  fs.mkdirSync(path.join(versionRoot, "1.2.3"), { recursive: true })
+  fs.writeFileSync(path.join(versionRoot, "1.2.3", "release.json"), `${JSON.stringify({
+    package: "firebreak/codex",
+    version: "1.2.3",
+    channel: "stable",
+    status: "published",
+    sourceDigest: `sha256:${"a".repeat(64)}`,
+    missingSystems: [],
+    failureReasons: [],
+    launch: {
+      type: "nix-package",
+      description: "Codex local Firebreak VM",
+      flakeRef: "github:skadaai/firebreak?dir=products/runner",
+      packageName: "firebreak-codex",
+    },
+    sourceSnapshotPath: path.join(versionRoot, "1.2.3", "source-snapshot"),
+  }, null, 2)}\n`)
+  fs.mkdirSync(path.join(versionRoot, "1.3.0-beta.1"), { recursive: true })
+  fs.writeFileSync(path.join(versionRoot, "1.3.0-beta.1", "release.json"), `${JSON.stringify({
+    package: "firebreak/codex",
+    version: "1.3.0-beta.1",
+    channel: "preview",
+    status: "published",
+    sourceDigest: `sha256:${"b".repeat(64)}`,
+    missingSystems: [],
+    failureReasons: [],
+    launch: {
+      type: "nix-package",
+      description: "Codex local Firebreak VM",
+      flakeRef: "github:skadaai/firebreak?dir=products/runner",
+      packageName: "firebreak-codex",
+    },
+    sourceSnapshotPath: path.join(versionRoot, "1.3.0-beta.1", "source-snapshot"),
+  }, null, 2)}\n`)
+
+  result = runRegistry({
+    args: ["resolve", "--state-root", stateRoot, "firebreak/codex"],
+  })
+  assert.equal(result.status, 0)
+
+  const resolvedRelease = JSON.parse(result.stdout)
+  assert.equal(resolvedRelease.packageVersionRecord.version, "1.2.3")
+  assert.equal(resolvedRelease.releaseRecord.channel, "stable")
+
+  result = runRegistry({
+    args: ["resolve", "--state-root", stateRoot, "firebreak/codex@1.3.0-beta.1"],
+  })
+  assert.equal(result.status, 0)
+  assert.equal(JSON.parse(result.stdout).releaseRecord.version, "1.3.0-beta.1")
 })
 
 test("rejects publication when the author does not control the namespace", () => {

@@ -14,6 +14,17 @@ export const PUBLICATION_CHANNELS = [
   "preview",
 ]
 
+export const normalizeLaunchRecord = (value, label) => {
+  expectPlainObject(value, label)
+
+  return {
+    type: expectEnum(value.type, `${label}.type`, ["nix-package"]),
+    description: expectNonEmptyString(value.description, `${label}.description`),
+    flakeRef: expectNonEmptyString(value.flakeRef, `${label}.flakeRef`),
+    packageName: expectNonEmptyString(value.packageName, `${label}.packageName`),
+  }
+}
+
 export const normalizeDigest = (value, label) => {
   const normalizedValue = expectNonEmptyString(value, label)
   if (!/^sha256:[a-f0-9]{64}$/u.test(normalizedValue)) {
@@ -42,6 +53,7 @@ export const validatePackageVersionRecord = (value) => {
     license: expectNonEmptyString(value.license, "packageVersionRecord.license"),
     homepage: expectNonEmptyString(value.homepage, "packageVersionRecord.homepage"),
     repositoryUrl: expectNonEmptyString(value.repositoryUrl, "packageVersionRecord.repositoryUrl"),
+    launch: normalizeLaunchRecord(value.launch, "packageVersionRecord.launch"),
   }
 }
 

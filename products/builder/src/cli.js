@@ -158,6 +158,9 @@ const commands = {
     const releaseRecord = evaluateReleaseGate({
       packageName: parsedReference.package,
       version: parsedReference.version,
+      packageVersionRecord: builderState.packageVersionRecord,
+      sourceRecord: builderState.sourceRecord,
+      sourceSnapshotPath: builderState.sourceSnapshotPath,
       publicationRecord: builderState.publicationRecord,
       buildRecords: builderState.buildRecords,
       validationRecords: builderState.validationRecords,

@@ -5,6 +5,9 @@ import {
 export const evaluateReleaseGate = ({
   packageName,
   version,
+  packageVersionRecord,
+  sourceRecord,
+  sourceSnapshotPath,
   publicationRecord,
   buildRecords,
   validationRecords,
@@ -36,7 +39,10 @@ export const evaluateReleaseGate = ({
     version,
     channel: publicationRecord.channel,
     status,
+    sourceDigest: sourceRecord.sourceDigest,
     missingSystems: dedupedMissingSystems,
     failureReasons,
+    launch: status === "published" ? packageVersionRecord.launch : null,
+    sourceSnapshotPath: status === "published" ? sourceSnapshotPath : null,
   })
 }

@@ -21,6 +21,7 @@ const LIBEXEC_FILES = [
 const HELP_COMMANDS = new Set(["", "help", "-h", "--help"])
 const LOCAL_ONLY_COMMANDS = new Set(["", "help", "-h", "--help", "init", "doctor", "vms"])
 const ORA_SPINNER_NAME = "dots"
+const REGISTRY_PACKAGE_REF_PATTERN = /^(?<scope>[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)\/(?<name>[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?)(?:@(?<version>[^+]+))?(?:\+sha256:(?<digest>[a-f0-9]{64}))?$/u
 
 const args = process.argv.slice(2)
 const topLevelCommand = args[0] || "";
@@ -123,47 +124,269 @@ const resolvePublicWorkloadManifest = (localRoot) => {
   fail("unable to resolve the Firebreak public workload manifest")
 }
 
-const createLocalWorkloadRegistry = (manifestPath, flakeRef) => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "firebreak-launcher-"))
-  const workloads = JSON.parse(fs.readFileSync(manifestPath, "utf8"))
-
-  for (const workload of workloads) {
-    const launcherPath = path.join(tempRoot, workload.packageName)
-    fs.writeFileSync(
-      launcherPath,
-      `#!/usr/bin/env bash
+const writeNixPackageLauncher = (launcherPath, flakeRef, packageName) => {
+  const quotedFlakeRef = flakeRef.replace(/'/g, `'\\''`)
+  fs.writeFileSync(
+    launcherPath,
+    `#!/usr/bin/env bash
 set -eu
 
-flake_ref=\${FIREBREAK_FLAKE_REF:-${flakeRef}}
+flake_ref='${quotedFlakeRef}'
 accept_flake_config=\${FIREBREAK_NIX_ACCEPT_FLAKE_CONFIG:-}
 extra_experimental_features=\${FIREBREAK_NIX_EXTRA_EXPERIMENTAL_FEATURES:-}
 
 if [ "$accept_flake_config" = "1" ] && [ -n "$extra_experimental_features" ]; then
-  exec nix --accept-flake-config --extra-experimental-features "$extra_experimental_features" run "$flake_ref#${workload.packageName}" -- "$@"
+  exec nix --accept-flake-config --extra-experimental-features "$extra_experimental_features" run "$flake_ref#${packageName}" -- "$@"
 fi
 
 if [ "$accept_flake_config" = "1" ]; then
-  exec nix --accept-flake-config run "$flake_ref#${workload.packageName}" -- "$@"
+  exec nix --accept-flake-config run "$flake_ref#${packageName}" -- "$@"
 fi
 
 if [ -n "$extra_experimental_features" ]; then
-  exec nix --extra-experimental-features "$extra_experimental_features" run "$flake_ref#${workload.packageName}" -- "$@"
+  exec nix --extra-experimental-features "$extra_experimental_features" run "$flake_ref#${packageName}" -- "$@"
 fi
 
-exec nix run "$flake_ref#${workload.packageName}" -- "$@"
+exec nix run "$flake_ref#${packageName}" -- "$@"
 `,
-      { mode: 0o555 }
-    )
+    { mode: 0o555 }
+  )
+}
+
+const createWorkloadRegistry = (entries) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "firebreak-launcher-"))
+
+  for (const workload of entries) {
+    const launcherPath = path.join(tempRoot, encodeURIComponent(workload.name))
+    writeNixPackageLauncher(launcherPath, workload.flakeRef, workload.packageName)
+    workload.launcherPath = launcherPath
   }
 
   const registryPath = path.join(tempRoot, "workloads.tsv")
   fs.writeFileSync(
     registryPath,
-    workloads.map((workload) => (
-      `${workload.name}\t${workload.description}\t${path.join(tempRoot, workload.packageName)}`
+    entries.map((workload) => (
+      `${workload.name}\t${workload.description}\t${workload.launcherPath}`
     )).join("\n") + "\n"
   )
   return registryPath
+}
+
+const createLocalWorkloadRegistry = (manifestPath, flakeRef) => {
+  const workloads = JSON.parse(fs.readFileSync(manifestPath, "utf8"))
+
+  return createWorkloadRegistry(workloads.map((workload) => ({
+    name: workload.name,
+    description: workload.description,
+    flakeRef,
+    packageName: workload.packageName,
+  })))
+}
+
+const parsePackageReference = (reference) => {
+  const match = REGISTRY_PACKAGE_REF_PATTERN.exec(reference)
+  if (!match) {
+    return null
+  }
+
+  return {
+    package: `${match.groups.scope}/${match.groups.name}`,
+    version: match.groups.version || null,
+  }
+}
+
+const semverPattern = /^(?<major>0|[1-9]\d*)\.(?<minor>0|[1-9]\d*)\.(?<patch>0|[1-9]\d*)(?:-(?<prerelease>[0-9A-Za-z.-]+))?$/u
+
+const parseSemver = (value) => {
+  const match = semverPattern.exec(value)
+  if (!match) {
+    fail(`registry version is not supported for ordered resolution: ${value}`)
+  }
+
+  return {
+    major: Number(match.groups.major),
+    minor: Number(match.groups.minor),
+    patch: Number(match.groups.patch),
+    prerelease: match.groups.prerelease || null,
+  }
+}
+
+const compareSemverIdentifiers = (left, right) => {
+  const leftNumeric = /^\d+$/u.test(left)
+  const rightNumeric = /^\d+$/u.test(right)
+
+  if (leftNumeric && rightNumeric) {
+    return Number(left) - Number(right)
+  }
+
+  if (leftNumeric) {
+    return -1
+  }
+
+  if (rightNumeric) {
+    return 1
+  }
+
+  return left.localeCompare(right)
+}
+
+const compareSemver = (leftValue, rightValue) => {
+  const left = parseSemver(leftValue)
+  const right = parseSemver(rightValue)
+
+  for (const field of ["major", "minor", "patch"]) {
+    const delta = left[field] - right[field]
+    if (delta !== 0) {
+      return delta
+    }
+  }
+
+  if (left.prerelease === right.prerelease) {
+    return 0
+  }
+
+  if (left.prerelease === null) {
+    return 1
+  }
+
+  if (right.prerelease === null) {
+    return -1
+  }
+
+  const leftParts = left.prerelease.split(".")
+  const rightParts = right.prerelease.split(".")
+  const length = Math.max(leftParts.length, rightParts.length)
+  for (let index = 0; index < length; index += 1) {
+    const leftPart = leftParts[index]
+    const rightPart = rightParts[index]
+    if (leftPart === undefined) {
+      return -1
+    }
+    if (rightPart === undefined) {
+      return 1
+    }
+
+    const delta = compareSemverIdentifiers(leftPart, rightPart)
+    if (delta !== 0) {
+      return delta
+    }
+  }
+
+  return 0
+}
+
+const readJsonFile = (targetPath) => JSON.parse(fs.readFileSync(targetPath, "utf8"))
+
+const getRegistryPackageRoot = (stateRoot, packageName) => {
+  const segments = packageName.split("/")
+  return path.join(stateRoot, "packages", ...segments)
+}
+
+const resolveRegistryRelease = (stateRoot, reference) => {
+  const parsedReference = parsePackageReference(reference)
+  if (!parsedReference) {
+    return null
+  }
+
+  const packageRoot = getRegistryPackageRoot(stateRoot, parsedReference.package)
+  const packageMetadataPath = path.join(packageRoot, "package.json")
+  if (!pathExists(packageMetadataPath)) {
+    fail(`unknown published Firebreak package: ${parsedReference.package}`)
+  }
+
+  const packageMetadata = readJsonFile(packageMetadataPath)
+  const candidateVersions = parsedReference.version
+    ? [parsedReference.version]
+    : [...packageMetadata.versions].sort(compareSemver).reverse()
+
+  for (const version of candidateVersions) {
+    const releasePath = path.join(packageRoot, "versions", version, "release.json")
+    if (!pathExists(releasePath)) {
+      if (parsedReference.version) {
+        fail(`Firebreak package version is not released: ${parsedReference.package}@${version}`)
+      }
+      continue
+    }
+
+    const releaseRecord = readJsonFile(releasePath)
+    if (releaseRecord.status !== "published") {
+      if (parsedReference.version) {
+        fail(`Firebreak package version is not released: ${parsedReference.package}@${version}`)
+      }
+      continue
+    }
+
+    if (!parsedReference.version && releaseRecord.channel !== "stable") {
+      continue
+    }
+
+    return {
+      name: parsedReference.version ? `${parsedReference.package}@${version}` : parsedReference.package,
+      description: releaseRecord.launch.description,
+      flakeRef: releaseRecord.launch.flakeRef,
+      packageName: releaseRecord.launch.packageName,
+    }
+  }
+
+  if (parsedReference.version) {
+    fail(`Firebreak package version is not released: ${parsedReference.package}@${parsedReference.version}`)
+  }
+
+  fail(`Firebreak package has no published stable release: ${parsedReference.package}`)
+}
+
+const listRegistryReleases = (stateRoot) => {
+  const packagesRoot = path.join(stateRoot, "packages")
+  if (!pathExists(packagesRoot)) {
+    return []
+  }
+
+  const entries = []
+  for (const scope of fs.readdirSync(packagesRoot).sort()) {
+    const scopeRoot = path.join(packagesRoot, scope)
+    for (const name of fs.readdirSync(scopeRoot).sort()) {
+      entries.push(resolveRegistryRelease(stateRoot, `${scope}/${name}`))
+    }
+  }
+
+  return entries
+}
+
+const createRegistryWorkloadRegistry = (stateRoot, requestedReference) => {
+  if (!pathExists(stateRoot)) {
+    fail(`FIREBREAK_REGISTRY_STATE_ROOT does not exist: ${stateRoot}`)
+  }
+
+  const parsedRequestedReference = requestedReference ? parsePackageReference(requestedReference) : null
+  const entries = parsedRequestedReference
+    ? [resolveRegistryRelease(stateRoot, requestedReference)]
+    : listRegistryReleases(stateRoot)
+
+  if (entries.length === 0) {
+    return ""
+  }
+
+  return createWorkloadRegistry(entries)
+}
+
+const mergeWorkloadRegistries = (registryPaths) => {
+  const effectiveRegistries = registryPaths.filter(Boolean)
+  if (effectiveRegistries.length === 0) {
+    return ""
+  }
+
+  if (effectiveRegistries.length === 1) {
+    return effectiveRegistries[0]
+  }
+
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "firebreak-workload-registry-"))
+  const mergedRegistryPath = path.join(tempRoot, "workloads.tsv")
+  const mergedContent = effectiveRegistries
+    .map((registryPath) => fs.readFileSync(registryPath, "utf8").trim())
+    .filter(Boolean)
+    .join("\n")
+  fs.writeFileSync(mergedRegistryPath, `${mergedContent}\n`)
+  return mergedRegistryPath
 }
 
 const resolveLibexecDir = (localRoot) => {
@@ -474,7 +697,18 @@ const runFirebreak = async () => {
   const localRoot = resolveLocalRoot()
   const flakeRef = needsNix ? resolveFlakeRef(localRoot) : ""
   const firebreakLibexecDir = resolveLibexecDir(localRoot)
+  const requestedRunTarget = topLevelCommand === "run" ? (args[1] || "") : ""
+  const registryStateRoot = process.env.FIREBREAK_REGISTRY_STATE_ROOT || ""
+  if (parsePackageReference(requestedRunTarget) && !registryStateRoot && !process.env.FIREBREAK_WORKLOAD_REGISTRY) {
+    fail("registry-backed package references require FIREBREAK_REGISTRY_STATE_ROOT or FIREBREAK_WORKLOAD_REGISTRY")
+  }
+
   const localWorkloadRegistry = localRoot ? createLocalWorkloadRegistry(resolvePublicWorkloadManifest(localRoot), resolveFlakeRef(localRoot)) : ""
+  const registryWorkloadRegistry = registryStateRoot
+    ? createRegistryWorkloadRegistry(registryStateRoot, requestedRunTarget)
+    : ""
+  const effectiveWorkloadRegistry = process.env.FIREBREAK_WORKLOAD_REGISTRY
+    || mergeWorkloadRegistries([localWorkloadRegistry, registryWorkloadRegistry])
   const reporter = await createReporter(flakeRef)
 
   if (reporter) {
@@ -493,7 +727,7 @@ const runFirebreak = async () => {
             ...process.env,
             FIREBREAK_LIBEXEC_DIR: firebreakLibexecDir,
             FIREBREAK_FLAKE_REF: flakeRef,
-            FIREBREAK_WORKLOAD_REGISTRY: process.env.FIREBREAK_WORKLOAD_REGISTRY || localWorkloadRegistry,
+            FIREBREAK_WORKLOAD_REGISTRY: effectiveWorkloadRegistry,
             FIREBREAK_NIX_ACCEPT_FLAKE_CONFIG: needsNix && !nixHelpersDisabled ? "1" : "",
             FIREBREAK_NIX_EXTRA_EXPERIMENTAL_FEATURES: needsNix && !nixHelpersDisabled ? "nix-command flakes" : ""
           },

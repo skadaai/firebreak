@@ -61,9 +61,16 @@ test("validates publication records", () => {
     license: "MIT",
     homepage: "https://example.com/codex",
     repositoryUrl: "https://github.com/firebreak/codex",
+    launch: {
+      type: "nix-package",
+      description: "Codex local Firebreak VM",
+      flakeRef: "github:skadaai/firebreak?dir=products/runner",
+      packageName: "firebreak-codex",
+    },
   })
 
   assert.equal(packageVersionRecord.package, "firebreak/codex")
+  assert.equal(packageVersionRecord.launch.packageName, "firebreak-codex")
 
   const sourceRecord = validateSourceRecord({
     package: "firebreak/codex",
@@ -155,11 +162,20 @@ test("validates build and release records", () => {
     version: "1.2.3",
     channel: "stable",
     status: "published",
+    sourceDigest: digestA,
     missingSystems: [],
     failureReasons: [],
+    launch: {
+      type: "nix-package",
+      description: "Codex local Firebreak VM",
+      flakeRef: "github:skadaai/firebreak?dir=products/runner",
+      packageName: "firebreak-codex",
+    },
+    sourceSnapshotPath: "/state/packages/firebreak/codex/versions/1.2.3/source-snapshot",
   })
 
   assert.equal(releaseRecord.status, "published")
+  assert.equal(releaseRecord.launch.packageName, "firebreak-codex")
 })
 
 test("fails clearly on invalid digests", () => {

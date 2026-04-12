@@ -15,11 +15,13 @@ import {
   listPackages,
   readNamespace,
   readPackageVersion,
+  resolvePackageRelease,
   upsertPackageVersion,
 } from "./registry-store.js"
 import {
   hashFile,
   buildSourceClosure,
+  copySourceClosure,
 } from "./source-closure.js"
 
 const parseArgs = (args) => {
@@ -149,6 +151,7 @@ const commands = {
       license: publishManifest.value.license,
       homepage: publishManifest.value.homepage,
       repositoryUrl: publishManifest.value.repositoryUrl,
+      launch: publishManifest.value.launch,
     })
 
     const sourceRecord = validateSourceRecord({
@@ -202,6 +205,13 @@ const commands = {
       sourceRecord,
       publicationRecord,
       sourceFiles: sourceClosure.files,
+      persistSourceSnapshot: (destinationRoot) => {
+        copySourceClosure({
+          packageRoot,
+          files: sourceClosure.files,
+          destinationRoot,
+        })
+      },
     })
 
     process.stdout.write(`${JSON.stringify({
@@ -238,6 +248,19 @@ const commands = {
 
     process.stdout.write(`${JSON.stringify(listPackages({ stateRoot: flags["state-root"] }), null, 2)}\n`)
   },
+
+  resolve: async ({ flags, positionals }) => {
+    if (!flags["state-root"] || positionals.length !== 1) {
+      throw new Error("resolve requires --state-root and a single scope/name or scope/name@version reference")
+    }
+
+    const resolvedRecord = resolvePackageRelease({
+      stateRoot: flags["state-root"],
+      reference: positionals[0],
+    })
+
+    process.stdout.write(`${JSON.stringify(resolvedRecord, null, 2)}\n`)
+  },
 }
 
 export const main = async (argv) => {
@@ -245,7 +268,7 @@ export const main = async (argv) => {
   const command = positionals.shift()
 
   if (!command || !commands[command]) {
-    throw new Error("expected one of: init, create-namespace, publish, inspect, list")
+    throw new Error("expected one of: init, create-namespace, publish, inspect, list, resolve")
   }
   await commands[command]({
     flags,

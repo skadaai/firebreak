@@ -1,10 +1,12 @@
 import {
   expectEnum,
   expectNonEmptyString,
+  expectOptionalString,
   expectPlainObject,
   expectStringArray,
 } from "./assertions.js"
 import {
+  normalizeLaunchRecord,
   normalizeDigest,
 } from "./publication-records.js"
 import {
@@ -70,7 +72,10 @@ export const validateReleaseRecord = (value) => {
     version: expectNonEmptyString(value.version, "releaseRecord.version"),
     channel: expectEnum(value.channel, "releaseRecord.channel", ["stable", "preview"]),
     status: expectEnum(value.status, "releaseRecord.status", ["published", "rejected"]),
+    sourceDigest: value.sourceDigest ? normalizeDigest(value.sourceDigest, "releaseRecord.sourceDigest") : null,
     missingSystems: expectStringArray(value.missingSystems || [], "releaseRecord.missingSystems"),
     failureReasons: expectStringArray(value.failureReasons || [], "releaseRecord.failureReasons"),
+    launch: value.launch ? normalizeLaunchRecord(value.launch, "releaseRecord.launch") : null,
+    sourceSnapshotPath: expectOptionalString(value.sourceSnapshotPath, "releaseRecord.sourceSnapshotPath"),
   }
 }

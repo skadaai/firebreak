@@ -3,10 +3,11 @@ import fs from "node:fs"
 import {
   getGuestArtifactPath,
   getNamespacePath,
+  getVersionRecordPath,
   getVersionArtifactPath,
   getVersionBuildPath,
-  getVersionRecordPath,
   getVersionReleasePath,
+  getVersionSourceSnapshotRoot,
   getVersionValidationPath,
   verifyRecordSignature,
   validateGuestArtifactRecord,
@@ -55,6 +56,22 @@ const requirePublication = ({ stateRoot, packageName, version }) => {
   return publicationRecord
 }
 
+const requirePackageVersionState = ({ stateRoot, packageName, version }) => {
+  const packageVersionPath = getVersionRecordPath(stateRoot, packageName, version, "package-version")
+  const sourcePath = getVersionRecordPath(stateRoot, packageName, version, "source")
+  const sourceSnapshotPath = getVersionSourceSnapshotRoot(stateRoot, packageName, version)
+
+  if (!pathExists(packageVersionPath) || !pathExists(sourcePath) || !pathExists(sourceSnapshotPath)) {
+    throw new Error(`published package version is missing required source state: ${packageName}@${version}`)
+  }
+
+  return {
+    packageVersionRecord: readJsonFile(packageVersionPath),
+    sourceRecord: readJsonFile(sourcePath),
+    sourceSnapshotPath,
+  }
+}
+
 export const recordGuestArtifact = ({ stateRoot, record }) => {
   const guestArtifactRecord = validateGuestArtifactRecord(record)
   const artifactPath = getGuestArtifactPath({
@@ -72,11 +89,24 @@ export const recordPackageBuild = ({ stateRoot, buildRecord, artifactRecord }) =
   const normalizedBuildRecord = validatePackageBuildRecord(buildRecord)
   const normalizedArtifactRecord = validatePublicArtifactRecord(artifactRecord)
 
-  requirePublication({
+  const publicationRecord = requirePublication({
     stateRoot,
     packageName: normalizedBuildRecord.package,
     version: normalizedBuildRecord.version,
   })
+
+  if (normalizedBuildRecord.sourceDigest !== publicationRecord.sourceDigest) {
+    throw new Error(
+      `build source digest does not match published source digest for ${normalizedBuildRecord.package}@${normalizedBuildRecord.version}`
+    )
+  }
+
+  if (normalizedArtifactRecord.package !== normalizedBuildRecord.package
+    || normalizedArtifactRecord.version !== normalizedBuildRecord.version
+    || normalizedArtifactRecord.system !== normalizedBuildRecord.targetSystem
+    || normalizedArtifactRecord.sourceDigest !== normalizedBuildRecord.sourceDigest) {
+    throw new Error("public artifact record does not match the package build record")
+  }
 
   writeJsonFile(
     getVersionBuildPath(
@@ -128,6 +158,7 @@ export const recordHostValidation = ({ stateRoot, record }) => {
 
 export const readBuilderState = ({ stateRoot, packageName, version }) => {
   const publicationRecord = requirePublication({ stateRoot, packageName, version })
+  const packageVersionState = requirePackageVersionState({ stateRoot, packageName, version })
   const buildRoot = getVersionBuildPath(stateRoot, packageName, version, "_bootstrap").replace(/\/_bootstrap\.json$/u, "")
   const validationRoot = getVersionValidationPath(stateRoot, packageName, version, "_bootstrap").replace(/\/_bootstrap\.json$/u, "")
 
@@ -151,6 +182,7 @@ export const readBuilderState = ({ stateRoot, packageName, version }) => {
   const releaseRecord = pathExists(releasePath) ? readJsonFile(releasePath) : null
 
   return {
+    ...packageVersionState,
     publicationRecord,
     buildRecords,
     validationRecords,

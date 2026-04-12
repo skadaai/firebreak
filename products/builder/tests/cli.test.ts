@@ -88,7 +88,7 @@ if [ "$1" = "build" ]; then
   exit 0
 fi
 if [ "$1" = "path-info" ]; then
-  printf '%s\\n' '{"version":3,"storeDir":"/nix/store","info":{"firebreak-example":{"narHash":"sha256-q6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s=","narSize":123,"references":[],"signatures":[]}}}'
+  printf '%s\\n' '{"/nix/store/firebreak-example":{"narHash":"sha256-q6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s=","narSize":123,"references":[],"signatures":[]}}'
   exit 0
 fi
 printf '%s\\n' "unexpected nix invocation: $*" >&2

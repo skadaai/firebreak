@@ -23,6 +23,17 @@ type NixPathInfoJson = {
   }>
 }
 
+type LegacyNixPathInfoJson = Record<string, {
+  narHash: string
+}>
+
+const isNixPathInfoJson = (value: NixPathInfoJson | LegacyNixPathInfoJson): value is NixPathInfoJson => (
+  typeof value === "object"
+  && value !== null
+  && "version" in value
+  && "info" in value
+)
+
 const sriToHexDigest = (sriHash: string): string => {
   if (!sriHash.startsWith("sha256-")) {
     throw new Error("nix path-info narHash must use SRI sha256- format")
@@ -104,21 +115,33 @@ const parseBuildOutputs = (stdout: string): string[] => {
 }
 
 const parsePathInfo = (stdout: string, outputPaths: string[]): string[] => {
-  const payload = JSON.parse(stdout) as NixPathInfoJson
+  const payload = JSON.parse(stdout) as NixPathInfoJson | LegacyNixPathInfoJson
 
-  if (payload.version !== 3) {
-    throw new Error("nix path-info must return json-format 3")
-  }
-
-  return outputPaths.map((outputPath) => {
-    const storeName = outputPath.split("/").pop()
-    if (!storeName) {
-      throw new Error(`invalid output path: ${outputPath}`)
+  if (isNixPathInfoJson(payload)) {
+    if (payload.version !== 3) {
+      throw new Error("nix path-info version must be 3")
     }
 
-    const info = payload.info[storeName]
+    return outputPaths.map((outputPath) => {
+      const storeName = outputPath.split("/").pop()
+      if (!storeName) {
+        throw new Error(`invalid output path: ${outputPath}`)
+      }
+
+      const info = payload.info[storeName]
+      if (!info) {
+        throw new Error(`missing path-info for ${storeName}`)
+      }
+
+      return sriToHexDigest(info.narHash)
+    })
+  }
+
+  const legacyPayload = payload as LegacyNixPathInfoJson
+  return outputPaths.map((outputPath) => {
+    const info = legacyPayload[outputPath]
     if (!info) {
-      throw new Error(`missing path-info for ${storeName}`)
+      throw new Error(`missing path-info for ${outputPath}`)
     }
 
     return sriToHexDigest(info.narHash)
@@ -162,8 +185,6 @@ export const buildPreparedPublication = async ({
   const pathInfoStdout = await runNix([
     "path-info",
     "--json",
-    "--json-format",
-    "3",
     ...outputPaths,
   ], env, onProgress)
   const outputDigests = parsePathInfo(pathInfoStdout, outputPaths)

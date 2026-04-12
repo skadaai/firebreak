@@ -35,7 +35,9 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       arm64_linux_matrix: ${{ steps.render.outputs.arm64_linux_matrix }}
+      arm64_linux_has_entries: ${{ steps.render.outputs.arm64_linux_has_entries }}
       arm64_darwin_matrix: ${{ steps.render.outputs.arm64_darwin_matrix }}
+      arm64_darwin_has_entries: ${{ steps.render.outputs.arm64_darwin_has_entries }}
 
     steps:
       - name: Check out repository
@@ -46,9 +48,15 @@ jobs:
 
       - name: Render secondary runtime matrices
         id: render
+        shell: bash
         run: |
-          echo "arm64_linux_matrix=$(sh .github/scripts/render-ci-matrix.sh namespace-secondary aarch64-linux)" >> "$GITHUB_OUTPUT"
-          echo "arm64_darwin_matrix=$(sh .github/scripts/render-ci-matrix.sh namespace-secondary aarch64-darwin)" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          arm64_linux_matrix=$(sh .github/scripts/render-ci-matrix.sh namespace-secondary aarch64-linux)
+          arm64_darwin_matrix=$(sh .github/scripts/render-ci-matrix.sh namespace-secondary aarch64-darwin)
+          echo "arm64_linux_matrix=$arm64_linux_matrix" >> "$GITHUB_OUTPUT"
+          echo "arm64_linux_has_entries=$(jq -r '.include | length > 0' <<<"$arm64_linux_matrix")" >> "$GITHUB_OUTPUT"
+          echo "arm64_darwin_matrix=$arm64_darwin_matrix" >> "$GITHUB_OUTPUT"
+          echo "arm64_darwin_has_entries=$(jq -r '.include | length > 0' <<<"$arm64_darwin_matrix")" >> "$GITHUB_OUTPUT"
 
   arm64-linux-kvm-probe:
     name: Probe arm64-linux KVM availability
@@ -127,6 +135,7 @@ jobs:
       - prepare-secondary-runtime-matrices
       - arm64-linux-kvm-probe
     if: >
+      matrix.package != '__skip__' &&
       (inputs.checkout_ref != '' ||
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' &&
@@ -143,7 +152,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.prepare-secondary-runtime-matrices.outputs.arm64_linux_matrix) }}
+      matrix: ${{ fromJSON(needs.prepare-secondary-runtime-matrices.outputs.arm64_linux_has_entries == 'true' && needs.prepare-secondary-runtime-matrices.outputs.arm64_linux_matrix || '{"include":[{"package":"__skip__","shape":""}]}') }}
 
     steps:
       - name: Check out repository
@@ -274,11 +283,12 @@ jobs:
     name: arm64-darwin / ${{ matrix.package }} (${{ matrix.shape }})
     needs: prepare-secondary-runtime-matrices
     if: >
-      inputs.checkout_ref != '' ||
+      matrix.package != '__skip__' &&
+      (inputs.checkout_ref != '' ||
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' &&
       github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push')
+      github.event.workflow_run.event == 'push'))
     runs-on:
       - ${{ matrix.shape != '' && format('nscloud-macos-sequoia-arm64-{0}-with-cache', matrix.shape) || 'nscloud-macos-sequoia-arm64-with-cache' }}
       - nscloud-cache-tag-firebreak-runtime-arm64-darwin
@@ -288,7 +298,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.prepare-secondary-runtime-matrices.outputs.arm64_darwin_matrix) }}
+      matrix: ${{ fromJSON(needs.prepare-secondary-runtime-matrices.outputs.arm64_darwin_has_entries == 'true' && needs.prepare-secondary-runtime-matrices.outputs.arm64_darwin_matrix || '{"include":[{"package":"__skip__","shape":""}]}') }}
 
     steps:
       - name: Check out repository

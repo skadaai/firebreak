@@ -13,6 +13,7 @@ Current CLI:
 
 - `firebreak-builder record-guest-artifact`
 - `firebreak-builder record-build`
+- `firebreak-builder build-package`
 - `firebreak-builder record-validation`
 - `firebreak-builder gate-release`
 - `firebreak-builder inspect`

@@ -202,6 +202,9 @@ export const readPackageVersion = ({
     publicationRecord: readJsonFile(path.join(versionRoot, "publication.json")),
     sourceFiles: readJsonFile(path.join(versionRoot, "source-files.json")),
     sourceSnapshotPath: getSharedVersionSourceSnapshotRoot(stateRoot, packageName, version),
+    releaseRecord: pathExists(getSharedVersionReleasePath(stateRoot, packageName, version))
+      ? readJsonFile(getSharedVersionReleasePath(stateRoot, packageName, version))
+      : null,
     yankRecord: pathExists(getSharedVersionYankPath(stateRoot, packageName, version))
       ? readJsonFile(getSharedVersionYankPath(stateRoot, packageName, version))
       : null,

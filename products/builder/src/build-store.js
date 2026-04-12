@@ -160,6 +160,7 @@ export const readBuilderState = ({ stateRoot, packageName, version }) => {
   const publicationRecord = requirePublication({ stateRoot, packageName, version })
   const packageVersionState = requirePackageVersionState({ stateRoot, packageName, version })
   const buildRoot = getVersionBuildPath(stateRoot, packageName, version, "_bootstrap").replace(/\/_bootstrap\.json$/u, "")
+  const artifactRoot = getVersionArtifactPath(stateRoot, packageName, version, "_bootstrap").replace(/\/_bootstrap\.json$/u, "")
   const validationRoot = getVersionValidationPath(stateRoot, packageName, version, "_bootstrap").replace(/\/_bootstrap\.json$/u, "")
 
   const buildRecords = {}
@@ -167,6 +168,14 @@ export const readBuilderState = ({ stateRoot, packageName, version }) => {
     for (const entry of fs.readdirSync(buildRoot).sort()) {
       const targetSystem = entry.replace(/\.json$/u, "")
       buildRecords[targetSystem] = readJsonFile(getVersionBuildPath(stateRoot, packageName, version, targetSystem))
+    }
+  }
+
+  const artifactRecords = {}
+  if (pathExists(artifactRoot)) {
+    for (const entry of fs.readdirSync(artifactRoot).sort()) {
+      const targetSystem = entry.replace(/\.json$/u, "")
+      artifactRecords[targetSystem] = readJsonFile(getVersionArtifactPath(stateRoot, packageName, version, targetSystem))
     }
   }
 
@@ -185,6 +194,7 @@ export const readBuilderState = ({ stateRoot, packageName, version }) => {
     ...packageVersionState,
     publicationRecord,
     buildRecords,
+    artifactRecords,
     validationRecords,
     releaseRecord,
   }

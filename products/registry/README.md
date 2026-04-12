@@ -16,5 +16,7 @@ Current CLI:
 - `firebreak-registry publish`
 - `firebreak-registry inspect`
 - `firebreak-registry list`
+- `firebreak-registry resolve`
+- `firebreak-registry yank`
 
 Keep runner behavior, trusted build orchestration, and cache publication outside this product.

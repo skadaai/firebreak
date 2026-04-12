@@ -132,6 +132,7 @@ test("publishes a package with explicit namespace ownership and inspectable prov
 
   const inspectedPublication = JSON.parse(result.stdout)
   assert.equal(inspectedPublication.publicationRecord.author, "maintainer@example.com")
+  assert.equal(inspectedPublication.releaseRecord, null)
   assert.ok(fs.existsSync(inspectedPublication.sourceSnapshotPath))
   assert.equal(
     fs.readFileSync(path.join(inspectedPublication.sourceSnapshotPath, "src", "tool.sh"), "utf8"),

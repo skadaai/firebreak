@@ -220,6 +220,7 @@ test("publishes a stable release only after all declared builds and validations 
   const builderState = JSON.parse(result.stdout)
   assert.equal(builderState.releaseRecord.status, "published")
   assert.ok(builderState.validationRecords["aarch64-darwin"])
+  assert.ok(builderState.artifactRecords["x86_64-linux"])
   assert.equal(builderState.packageVersionRecord.launch.packageName, "firebreak-codex")
   assert.equal(fs.readFileSync(path.join(builderState.sourceSnapshotPath, "src", "tool.sh"), "utf8"), "echo ok\n")
 })
@@ -342,6 +343,10 @@ test("build-package records build outputs from nix", () => {
   assert.deepEqual(buildOutput.storePaths, ["/nix/store/fake-codex-out"])
   assert.deepEqual(
     buildOutput.buildRecord.outputDigests,
+    [`sha256:${"ab".repeat(32)}`]
+  )
+  assert.deepEqual(
+    buildOutput.artifactRecord.outputDigests,
     [`sha256:${"ab".repeat(32)}`]
   )
   assert.equal(buildOutput.buildRecord.cachePublicationState, "published")

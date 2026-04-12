@@ -96,11 +96,15 @@ jobs:
             /tmp/firebreak/
             !/home/runner/.cache/firebreak/**/*.socket
             !/home/runner/.cache/firebreak/**/*.sock
+            !/home/runner/.cache/firebreak/**/*.vsock*
             !/home/runner/.cache/firebreak-test/**/*.socket
             !/home/runner/.cache/firebreak-test/**/*.sock
+            !/home/runner/.cache/firebreak-test/**/*.vsock*
             !/cache/firebreak/**/*.socket
             !/cache/firebreak/**/*.sock
+            !/cache/firebreak/**/*.vsock*
             !/tmp/firebreak/**/*.socket
             !/tmp/firebreak/**/*.sock
+            !/tmp/firebreak/**/*.vsock*
           if-no-files-found: ignore
           compression-level: 0

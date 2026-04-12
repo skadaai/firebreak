@@ -1,0 +1,25 @@
+{
+  "package": "firebreak/agent-orchestrator",
+  "description": "Firebreak sandbox recipe for ComposioHQ/agent-orchestrator",
+  "license": "FSL-1.1-MIT",
+  "homepage": "https://github.com/ComposioHQ/agent-orchestrator",
+  "channel": "stable",
+  "requiredCapabilities": [
+    "interactive-console"
+  ],
+  "launch": {
+    "type": "nix-package",
+    "description": "Agent Orchestrator Firebreak VM",
+    "packageName": "firebreak-agent-orchestrator"
+  },
+  "source": {
+    "include": [
+      "firebreak.nix",
+      "firebreak.package.json",
+      "flake.nix",
+      "flake.lock",
+      "tests.nix",
+      "tests"
+    ]
+  }
+}

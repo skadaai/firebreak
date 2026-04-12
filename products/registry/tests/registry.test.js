@@ -402,3 +402,42 @@ test("rejects publication when the signing key does not match the namespace publ
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /author signature does not match namespace key/)
 })
+
+test("accepts package roots nested under a git-backed ancestor", () => {
+  const tmpRoot = makeTempRoot()
+  const repoRoot = path.join(tmpRoot, "repo")
+  const packageRoot = createPackageRoot(path.join(repoRoot, "nested"))
+  const stateRoot = path.join(tmpRoot, "state")
+  const signingKeys = createSigningKeys(tmpRoot)
+
+  fs.rmSync(path.join(packageRoot, ".git"), { recursive: true, force: true })
+  fs.mkdirSync(path.join(repoRoot, ".git"), { recursive: true })
+
+  let result = runRegistry({
+    args: ["init", "--state-root", stateRoot],
+  })
+  assert.equal(result.status, 0)
+
+  result = runRegistry({
+    args: [
+      "create-namespace",
+      "--state-root", stateRoot,
+      "--namespace", "firebreak",
+      "--owner", "maintainer@example.com",
+      "--public-key", signingKeys.publicKeyPath,
+    ],
+  })
+  assert.equal(result.status, 0)
+
+  result = runRegistry({
+    args: [
+      "publish",
+      "--state-root", stateRoot,
+      "--package-root", packageRoot,
+      "--author", "maintainer@example.com",
+      "--signing-key", signingKeys.privateKeyPath,
+      "--signing-key-id", "author-key",
+    ],
+  })
+  assert.equal(result.status, 0)
+})

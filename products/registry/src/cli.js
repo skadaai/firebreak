@@ -78,10 +78,20 @@ const ensurePublicGitProvenance = ({
     throw new Error("public package publication requires an exact git commit hash")
   }
 
-  const gitDirectory = path.join(packageRoot, ".git")
-  if (!fs.existsSync(gitDirectory) && !fs.existsSync(path.join(packageRoot, "..", ".git"))) {
-    throw new Error("public package publication requires a git-backed package root")
+  let currentRoot = packageRoot
+  while (true) {
+    if (fs.existsSync(path.join(currentRoot, ".git"))) {
+      return
+    }
+
+    const parentRoot = path.dirname(currentRoot)
+    if (parentRoot === currentRoot) {
+      break
+    }
+    currentRoot = parentRoot
   }
+
+  throw new Error("public package publication requires a git-backed package root")
 }
 
 const commands = {

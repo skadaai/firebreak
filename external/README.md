@@ -14,6 +14,14 @@ Current forwarded host ports:
 
 These flakes are consumer-oriented sandboxes for the published CLIs. They mount the caller's current working directory as the target workspace, but they do not require a checkout of the upstream tool's own repository.
 
+Each external package root is also now prepared for registry publication trials:
+
+- `external/agent-orchestrator`
+- `external/vibe-kanban`
+
+Each package root owns its own `firebreak.nix` and `firebreak.package.json`.
+The reusable helper scripts under [`scripts/firebreak-package/`](../scripts/firebreak-package/README.md) generate the publish manifest and drive the local registry/builder workflow per package root.
+
 On the first successful boot, the VM prepares the packaged CLI launcher before opening the console. In normal `run` mode, the VM then enters the tool's primary command against the mounted workspace. In `shell` mode, it drops into the prepared shell instead.
 
 Each sandbox also exposes:

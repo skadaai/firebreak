@@ -48,6 +48,7 @@ Start with:
 - [`products/builder/README.md`](../products/builder/README.md)
 - [`platform/contracts/README.md`](../platform/contracts/README.md)
 - [`engineering/CLI.md`](./CLI.md)
+- [`engineering/OPS_ARCHITECTURE.md`](./OPS_ARCHITECTURE.md)
 - [`products/runner/engineering/ARCHITECTURE.md`](../products/runner/engineering/ARCHITECTURE.md)
 - [`engineering/TERMINOLOGY.md`](./TERMINOLOGY.md)
 
@@ -87,3 +88,11 @@ The public `firebreak` CLI is a cross-product contract.
 - lower-level registry and builder CLIs should be treated as plumbing unless a broader product decision explicitly promotes them
 
 See [engineering/CLI.md](./CLI.md) and [org-specs/005-public-cli-experience/SPEC.md](../org-specs/005-public-cli-experience/SPEC.md).
+
+## Ops Rule
+
+Hosted Firebreak infrastructure should follow the managed-services-first model documented in [engineering/OPS_ARCHITECTURE.md](./OPS_ARCHITECTURE.md).
+
+- registry and builder should stay stateless where practical
+- Neon/Postgres, Zitadel, Attic, and R2 are infrastructure dependencies rather than Firebreak products
+- local offline development should remain distinct from hosted integration workflows

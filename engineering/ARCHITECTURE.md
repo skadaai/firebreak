@@ -13,19 +13,38 @@ Firebreak is now organized as a multi-product monorepo.
   - thin Node entrypoint for `firebreak`
   - npm packaging metadata and publish flow
   - launcher-specific guides
-- [`products/registry/`](../products/registry): reserved home for the package registry product
-- [`products/builder/`](../products/builder): reserved home for the trusted builder product
-- [`platform/contracts/`](../platform/contracts): reserved home for shared cross-product contracts such as package references, publication records, and build records
+- [`products/registry/`](../products/registry): Firebreak registry product
+  - namespace ownership records
+  - public package publication intake
+  - source-closure capture and provenance records
+  - registry state inspection and listing
+- [`products/builder/`](../products/builder): Firebreak trusted builder product
+  - guest artifact records
+  - per-version build and validation records
+  - stable release gating for declared support matrices
+- [`platform/contracts/`](../platform/contracts): shared cross-product contract library
+  - package reference grammar and parsing
+  - publication, build, and release record validation
+  - shared registry state-path helpers and signature verification
 - [`org-specs/`](../org-specs): cross-product specs that define contracts shared across runner, launcher, registry, and builder
 
 ## Current Product Shape
 
-The implemented products today are the runner and the npm launcher.
+The implemented products today are:
+
+- the runner
+- the npm launcher
+- the registry
+- the builder
+- the shared contracts library
 
 Start with:
 
 - [`products/runner/README.md`](../products/runner/README.md)
 - [`products/launcher-npm/README.md`](../products/launcher-npm/README.md)
+- [`products/registry/README.md`](../products/registry/README.md)
+- [`products/builder/README.md`](../products/builder/README.md)
+- [`platform/contracts/README.md`](../platform/contracts/README.md)
 - [`products/runner/engineering/ARCHITECTURE.md`](../products/runner/engineering/ARCHITECTURE.md)
 - [`engineering/TERMINOLOGY.md`](./TERMINOLOGY.md)
 

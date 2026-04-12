@@ -1,7 +1,20 @@
 # Registry Product
 
-This directory is reserved for the Firebreak registry product.
+This directory contains the Firebreak registry product.
 
-It will own namespace governance, package publication records, discovery APIs, and registry-facing operational code.
+Current responsibilities:
 
-Do not add runner or builder implementation here.
+- namespace ownership records
+- public package publication intake
+- source-closure capture and provenance records
+- package and version inspection against a file-backed registry state root
+
+Current CLI:
+
+- `firebreak-registry init`
+- `firebreak-registry create-namespace`
+- `firebreak-registry publish`
+- `firebreak-registry inspect`
+- `firebreak-registry list`
+
+Keep runner behavior, trusted build orchestration, and cache publication outside this product.

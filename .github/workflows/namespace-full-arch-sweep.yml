@@ -139,9 +139,13 @@ jobs:
             /cache/firebreak/
             /tmp/firebreak/
             !/home/runner/.cache/firebreak/**/*.socket
+            !/home/runner/.cache/firebreak/**/*.sock
             !/home/runner/.cache/firebreak-test/**/*.socket
+            !/home/runner/.cache/firebreak-test/**/*.sock
             !/cache/firebreak/**/*.socket
+            !/cache/firebreak/**/*.sock
             !/tmp/firebreak/**/*.socket
+            !/tmp/firebreak/**/*.sock
           if-no-files-found: ignore
           compression-level: 0
 
@@ -231,9 +235,13 @@ jobs:
             /cache/firebreak/
             /tmp/firebreak/
             !/home/runner/.cache/firebreak/**/*.socket
+            !/home/runner/.cache/firebreak/**/*.sock
             !/home/runner/.cache/firebreak-test/**/*.socket
+            !/home/runner/.cache/firebreak-test/**/*.sock
             !/cache/firebreak/**/*.socket
+            !/cache/firebreak/**/*.sock
             !/tmp/firebreak/**/*.socket
+            !/tmp/firebreak/**/*.sock
           if-no-files-found: ignore
           compression-level: 0
 

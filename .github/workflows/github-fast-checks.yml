@@ -114,7 +114,10 @@ jobs:
             /home/runner/.cache/firebreak-test/
             /tmp/firebreak/
             !/home/runner/.cache/firebreak/**/*.socket
+            !/home/runner/.cache/firebreak/**/*.sock
             !/home/runner/.cache/firebreak-test/**/*.socket
+            !/home/runner/.cache/firebreak-test/**/*.sock
             !/tmp/firebreak/**/*.socket
+            !/tmp/firebreak/**/*.sock
           if-no-files-found: ignore
           compression-level: 0

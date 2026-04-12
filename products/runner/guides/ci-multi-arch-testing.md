@@ -235,5 +235,5 @@ When adding or changing a workflow job:
 ## Pitfalls
 
 - Do not append `github.run-id` or `job.priority` inline to the `nscloud-*` machine label. Those are separate runner labels; putting them into the machine label string makes the label invalid.
-- Keep Unix domain sockets out of uploaded CI artifact paths. Upload actions may fail with `ENXIO` when they try to archive live `*.socket` files.
+- Keep Unix domain sockets out of uploaded CI artifact paths. Upload actions may fail with `ENXIO` when they try to archive live `*.socket` or `*.sock` files.
 - `products/launcher-npm` owns the npm launcher test matrix. Keep launcher CI separate from the runner smoke catalog.

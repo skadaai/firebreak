@@ -1,18 +1,26 @@
 {
   "name": "@firebreak/registry",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "type": "module",
   "private": true,
-  "description": "File-backed Firebreak registry product",
-  "main": "./src/index.js",
+  "description": "Firebreak registry control plane",
+  "module": "src/main.ts",
   "bin": {
     "firebreak-registry": "./bin/firebreak-registry.js"
   },
   "scripts": {
-    "test": "node --test tests/*.test.js"
+    "dev": "bun --watch src/main.ts serve",
+    "start": "bun run src/main.ts serve",
+    "test": "bun test",
+    "typecheck": "bunx tsc -p tsconfig.json --noEmit"
   },
-  "engines": {
-    "node": ">=20"
+  "dependencies": {
+    "effect": "latest",
+    "elysia": "latest"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5"
   },
   "license": "FSL-1.1-MIT"
 }

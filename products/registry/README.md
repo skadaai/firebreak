@@ -1,30 +1,39 @@
 # Registry Product
 
-This directory contains the Firebreak registry product.
+This product is being rebuilt as a Bun-first TypeScript service.
 
-Current responsibilities:
+Current direction:
 
-- namespace ownership records
-- public package publication intake
-- source-closure capture and provenance records
-- package and version inspection against a file-backed registry state root
+- Bun runtime only
+- Elysia for the HTTP surface
+- Effect for configuration validation and startup wiring
+- Attic-backed distribution model
+- fail-fast replacement of the earlier file-backed Node implementation
 
-Current CLI:
+Current commands:
 
-- `firebreak-registry init`
-- `firebreak-registry create-namespace`
-- `firebreak-registry publish`
-- `firebreak-registry inspect`
-- `firebreak-registry list`
-- `firebreak-registry resolve`
-- `firebreak-registry yank`
+- `firebreak-registry doctor`
+- `firebreak-registry prepare-publication <path> --version <version> --repository-url <https-url> --commit <commit> --system <system> --host-system <system>`
+- `firebreak-registry serve`
 
-Minimal local flow:
+Local development:
 
-1. `firebreak-registry init --state-root <state>`
-2. `firebreak-registry create-namespace --state-root <state> --namespace firebreak --owner <owner> --public-key <pubkey>`
-3. `firebreak-registry publish --state-root <state> --package-root <pkg> --author <owner> --signing-key <privkey> --signing-key-id <id>`
-4. `firebreak-registry inspect --state-root <state> firebreak/codex@1.2.3`
-5. `firebreak-registry resolve --state-root <state> firebreak/codex`
+```sh
+cd products/registry
+bun install
+bun test
+bun run src/main.ts doctor
+bun run src/main.ts prepare-publication ../../external/agent-orchestrator --version 0.1.0 --repository-url https://github.com/ComposioHQ/agent-orchestrator --commit abc123def456 --system x86_64-linux --host-system x86_64-linux
+bun run src/main.ts serve
+```
 
-Keep runner behavior, trusted build orchestration, and cache publication outside this product.
+Current scope of the rebuilt slice:
+
+- typed runtime configuration
+- health and metadata routes
+- strict package-root publication preparation
+- deterministic source-closure resolution and digest generation
+- explicit CLI command parsing
+- Bun-native tests
+
+Old registry publication and file-state plumbing were intentionally removed instead of being carried forward.

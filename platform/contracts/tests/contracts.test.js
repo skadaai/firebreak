@@ -13,6 +13,7 @@ import {
   validatePublicArtifactRecord,
   validateReleaseRecord,
   validateSourceRecord,
+  validateYankRecord,
 } from "../index.js"
 
 const digestA = `sha256:${"a".repeat(64)}`
@@ -192,4 +193,15 @@ test("fails clearly on invalid digests", () => {
     }),
     /sourceRecord.sourceDigest must use sha256/
   )
+})
+
+test("validates yank records", () => {
+  const yankRecord = validateYankRecord({
+    package: "firebreak/codex",
+    version: "1.2.3",
+    reason: "security issue",
+    yankedAt: "2026-04-12T12:00:00Z",
+  })
+
+  assert.equal(yankRecord.reason, "security issue")
 })

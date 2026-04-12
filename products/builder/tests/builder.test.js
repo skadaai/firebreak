@@ -42,7 +42,7 @@ const createSigningKeys = (tmpRoot, prefix) => {
   }
 }
 
-const createPackageRoot = (tmpRoot) => {
+const createPackageRoot = (tmpRoot, manifestOverrides = {}) => {
   const packageRoot = path.join(tmpRoot, "package")
   fs.mkdirSync(path.join(packageRoot, "src"), { recursive: true })
   fs.writeFileSync(path.join(packageRoot, "firebreak.nix"), "{ }\n")
@@ -70,6 +70,7 @@ const createPackageRoot = (tmpRoot) => {
     source: {
       include: ["firebreak.nix", "firebreak.publish.json", "README.md", "src"],
     },
+    ...manifestOverrides,
   }, null, 2)}\n`)
 
   return packageRoot
@@ -236,5 +237,47 @@ test("rejects stable release when the declared matrix is incomplete", () => {
   assert.deepEqual(
     releaseRecord.missingSystems.sort(),
     ["aarch64-darwin", "aarch64-linux"].sort()
+  )
+})
+
+test("publishes preview releases even when the declared matrix is incomplete", () => {
+  const tmpRoot = makeTempRoot()
+  const stateRoot = path.join(tmpRoot, "state")
+  const packageRoot = createPackageRoot(tmpRoot, {
+    version: "1.3.0-beta.1",
+    channel: "preview",
+  })
+  const authorKey = createSigningKeys(tmpRoot, "author")
+  const firebreakKey = createSigningKeys(tmpRoot, "firebreak")
+  const publication = publishPackage({ stateRoot, packageRoot, authorKey })
+
+  let result = runBuilder([
+    "record-build",
+    "--state-root", stateRoot,
+    "--system", "x86_64-linux",
+    "--status", "passed",
+    "--cache-publication-state", "published",
+    "--output-digest", `sha256:${"a".repeat(64)}`,
+    "--source-digest", publication.sourceRecord.sourceDigest,
+    "--signing-key", firebreakKey.privateKeyPath,
+    "--signing-key-id", "firebreak-key",
+    "--cache-url", "https://cache.firebreak.dev",
+    "firebreak/codex@1.3.0-beta.1",
+  ])
+  assert.equal(result.status, 0)
+
+  result = runBuilder([
+    "gate-release",
+    "--state-root", stateRoot,
+    "firebreak/codex@1.3.0-beta.1",
+  ])
+  assert.equal(result.status, 0)
+
+  const releaseRecord = JSON.parse(result.stdout)
+  assert.equal(releaseRecord.status, "published")
+  assert.equal(releaseRecord.channel, "preview")
+  assert.deepEqual(
+    releaseRecord.missingSystems.sort(),
+    ["aarch64-darwin", "aarch64-linux", "x86_64-linux"].sort()
   )
 })

@@ -32,7 +32,9 @@ export const evaluateReleaseGate = ({
   }
 
   const dedupedMissingSystems = Array.from(new Set(missingSystems))
-  const status = dedupedMissingSystems.length === 0 ? "published" : "rejected"
+  const status = publicationRecord.channel === "preview"
+    ? "published"
+    : (dedupedMissingSystems.length === 0 ? "published" : "rejected")
 
   return validateReleaseRecord({
     package: packageName,

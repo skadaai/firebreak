@@ -39,6 +39,10 @@ export const getVersionReleasePath = (stateRoot, packageName, version) => (
   path.join(getVersionRoot(stateRoot, packageName, version), "release.json")
 )
 
+export const getVersionYankPath = (stateRoot, packageName, version) => (
+  path.join(getVersionRoot(stateRoot, packageName, version), "yank.json")
+)
+
 export const getGuestArtifactPath = ({
   stateRoot,
   guestArchitecture,

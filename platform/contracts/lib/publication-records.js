@@ -118,3 +118,14 @@ export const validatePublicArtifactRecord = (value) => {
     cacheUrl: expectOptionalString(value.cacheUrl, "publicArtifactRecord.cacheUrl"),
   }
 }
+
+export const validateYankRecord = (value) => {
+  expectPlainObject(value, "yankRecord")
+
+  return {
+    package: parsePackageReference(value.package).package,
+    version: expectNonEmptyString(value.version, "yankRecord.version"),
+    reason: expectNonEmptyString(value.reason, "yankRecord.reason"),
+    yankedAt: expectNonEmptyString(value.yankedAt, "yankRecord.yankedAt"),
+  }
+}

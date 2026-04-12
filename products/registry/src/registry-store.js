@@ -14,7 +14,9 @@ import {
   getVersionReleasePath as getSharedVersionReleasePath,
   getVersionRoot as getSharedVersionRoot,
   getVersionSourceSnapshotRoot as getSharedVersionSourceSnapshotRoot,
+  getVersionYankPath as getSharedVersionYankPath,
   parsePackageReference,
+  validateYankRecord,
 } from "../../../platform/contracts/index.js"
 
 const SEMVER_PATTERN = /^(?<major>0|[1-9]\d*)\.(?<minor>0|[1-9]\d*)\.(?<patch>0|[1-9]\d*)(?:-(?<prerelease>[0-9A-Za-z.-]+))?$/u
@@ -200,6 +202,9 @@ export const readPackageVersion = ({
     publicationRecord: readJsonFile(path.join(versionRoot, "publication.json")),
     sourceFiles: readJsonFile(path.join(versionRoot, "source-files.json")),
     sourceSnapshotPath: getSharedVersionSourceSnapshotRoot(stateRoot, packageName, version),
+    yankRecord: pathExists(getSharedVersionYankPath(stateRoot, packageName, version))
+      ? readJsonFile(getSharedVersionYankPath(stateRoot, packageName, version))
+      : null,
   }
 }
 
@@ -217,10 +222,44 @@ export const listPackages = ({
     const scopeRoot = path.join(packagesRoot, scope)
     const names = fs.readdirSync(scopeRoot).sort()
     for (const name of names) {
-      packages.push(readJsonFile(path.join(scopeRoot, name, "package.json")))
+      const packageMetadata = readJsonFile(path.join(scopeRoot, name, "package.json"))
+      const yankedVersions = packageMetadata.versions.filter((version) => (
+        pathExists(getSharedVersionYankPath(stateRoot, `${scope}/${name}`, version))
+      ))
+      let latestStableVersion = null
+      try {
+        latestStableVersion = resolvePackageRelease({
+          stateRoot,
+          reference: `${scope}/${name}`,
+        }).packageVersionRecord.version
+      } catch {
+      }
+
+      packages.push({
+        ...packageMetadata,
+        latestStableVersion,
+        yankedVersions,
+      })
     }
   }
   return packages
+}
+
+export const yankPackageVersion = ({
+  stateRoot,
+  packageName,
+  version,
+  reason,
+}) => {
+  readPackageVersion({ stateRoot, packageName, version })
+  const yankRecord = validateYankRecord({
+    package: packageName,
+    version,
+    reason,
+    yankedAt: new Date().toISOString(),
+  })
+  writeJsonFile(getSharedVersionYankPath(stateRoot, packageName, version), yankRecord)
+  return yankRecord
 }
 
 export const resolvePackageRelease = ({
@@ -261,6 +300,10 @@ export const resolvePackageRelease = ({
     }
 
     if (!parsedReference.version && releaseRecord.channel !== "stable") {
+      continue
+    }
+
+    if (!parsedReference.version && pathExists(getSharedVersionYankPath(stateRoot, parsedReference.package, version))) {
       continue
     }
 

@@ -149,6 +149,7 @@ test("publishes a package with explicit namespace ownership and inspectable prov
   const packages = JSON.parse(result.stdout)
   assert.equal(packages.length, 1)
   assert.deepEqual(packages[0].versions, ["1.2.3"])
+  assert.equal(packages[0].latestStableVersion, null)
 })
 
 test("resolves the latest published stable release when the version is omitted", () => {
@@ -254,6 +255,31 @@ test("resolves the latest published stable release when the version is omitted",
   })
   assert.equal(result.status, 0)
   assert.equal(JSON.parse(result.stdout).releaseRecord.version, "1.3.0-beta.1")
+
+  result = runRegistry({
+    args: ["yank", "--state-root", stateRoot, "--reason", "security issue", "firebreak/codex@1.2.3"],
+  })
+  assert.equal(result.status, 0)
+  assert.equal(JSON.parse(result.stdout).reason, "security issue")
+
+  result = runRegistry({
+    args: ["resolve", "--state-root", stateRoot, "firebreak/codex"],
+  })
+  assert.notEqual(result.status, 0)
+  assert.match(result.stderr, /no published stable release/)
+
+  result = runRegistry({
+    args: ["resolve", "--state-root", stateRoot, "firebreak/codex@1.2.3"],
+  })
+  assert.equal(result.status, 0)
+  assert.equal(JSON.parse(result.stdout).releaseRecord.version, "1.2.3")
+
+  result = runRegistry({
+    args: ["list", "--state-root", stateRoot],
+  })
+  assert.equal(result.status, 0)
+  const packages = JSON.parse(result.stdout)
+  assert.deepEqual(packages[0].yankedVersions, ["1.2.3"])
 })
 
 test("rejects publication when the author does not control the namespace", () => {

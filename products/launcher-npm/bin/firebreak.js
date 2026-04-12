@@ -320,6 +320,10 @@ const resolveRegistryRelease = (stateRoot, reference) => {
       continue
     }
 
+    if (!parsedReference.version && pathExists(path.join(packageRoot, "versions", version, "yank.json"))) {
+      continue
+    }
+
     return {
       name: parsedReference.version ? `${parsedReference.package}@${version}` : parsedReference.package,
       description: releaseRecord.launch.description,
@@ -345,7 +349,33 @@ const listRegistryReleases = (stateRoot) => {
   for (const scope of fs.readdirSync(packagesRoot).sort()) {
     const scopeRoot = path.join(packagesRoot, scope)
     for (const name of fs.readdirSync(scopeRoot).sort()) {
-      entries.push(resolveRegistryRelease(stateRoot, `${scope}/${name}`))
+      const packageRoot = getRegistryPackageRoot(stateRoot, `${scope}/${name}`)
+      const packageMetadata = readJsonFile(path.join(packageRoot, "package.json"))
+      const candidateVersions = [...packageMetadata.versions].sort(compareSemver).reverse()
+
+      for (const version of candidateVersions) {
+        const releasePath = path.join(packageRoot, "versions", version, "release.json")
+        if (!pathExists(releasePath)) {
+          continue
+        }
+
+        const releaseRecord = readJsonFile(releasePath)
+        if (releaseRecord.status !== "published" || releaseRecord.channel !== "stable") {
+          continue
+        }
+
+        if (pathExists(path.join(packageRoot, "versions", version, "yank.json"))) {
+          continue
+        }
+
+        entries.push({
+          name: `${scope}/${name}`,
+          description: releaseRecord.launch.description,
+          flakeRef: releaseRecord.launch.flakeRef,
+          packageName: releaseRecord.launch.packageName,
+        })
+        break
+      }
     }
   }
 

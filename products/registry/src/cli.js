@@ -17,6 +17,7 @@ import {
   readPackageVersion,
   resolvePackageRelease,
   upsertPackageVersion,
+  yankPackageVersion,
 } from "./registry-store.js"
 import {
   hashFile,
@@ -261,6 +262,26 @@ const commands = {
 
     process.stdout.write(`${JSON.stringify(resolvedRecord, null, 2)}\n`)
   },
+
+  yank: async ({ flags, positionals }) => {
+    if (!flags["state-root"] || !flags.reason || positionals.length !== 1) {
+      throw new Error("yank requires --state-root, --reason, and a single scope/name@version reference")
+    }
+
+    const parsedPackage = parsePackageReference(positionals[0])
+    if (!parsedPackage.version) {
+      throw new Error("yank requires an exact package version reference")
+    }
+
+    const record = yankPackageVersion({
+      stateRoot: flags["state-root"],
+      packageName: parsedPackage.package,
+      version: parsedPackage.version,
+      reason: flags.reason,
+    })
+
+    process.stdout.write(`${JSON.stringify(record, null, 2)}\n`)
+  },
 }
 
 export const main = async (argv) => {
@@ -268,7 +289,7 @@ export const main = async (argv) => {
   const command = positionals.shift()
 
   if (!command || !commands[command]) {
-    throw new Error("expected one of: init, create-namespace, publish, inspect, list, resolve")
+    throw new Error("expected one of: init, create-namespace, publish, inspect, list, resolve, yank")
   }
   await commands[command]({
     flags,

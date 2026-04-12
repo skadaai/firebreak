@@ -302,3 +302,28 @@ test("runs a published registry package through its released launch target", () 
   assert.equal(fs.readFileSync(fakeNix.cwdFile, "utf8").trim(), launcherRoot)
   assert.match(fs.readFileSync(fakeNix.argsFile, "utf8"), /github:skadaai\/firebreak\?dir=products\/runner#firebreak-codex/)
 })
+
+test("does not expose yanked stable releases through registry-backed VM discovery", () => {
+  const tmpRoot = makeTempRoot()
+  const fakeNix = makeFakeNixDir(tmpRoot)
+  const publishedPackage = publishReleasedPackage(path.join(tmpRoot, "published"))
+
+  let result = runRegistry([
+    "yank",
+    "--state-root", publishedPackage.stateRoot,
+    "--reason", "security issue",
+    "firebreak/codex@1.2.3",
+  ])
+  assert.equal(result.status, 0)
+
+  result = runLauncher({
+    args: ["vms"],
+    env: {
+      FIREBREAK_REGISTRY_STATE_ROOT: publishedPackage.stateRoot,
+    },
+    pathEntries: [fakeNix.binDir, process.env.PATH],
+  })
+
+  assert.equal(result.status, 0)
+  assert.doesNotMatch(result.stdout, /firebreak\/codex/)
+})

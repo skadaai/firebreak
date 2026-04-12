@@ -3,6 +3,7 @@ name: Firebreak Namespace Secondary Arch Runtime
 # Policy source: products/runner/guides/ci-multi-arch-testing.md
 
 on:
+  pull_request:
   workflow_run:
     workflows: ["Firebreak Namespace Primary Runtime"]
     types: [completed]
@@ -12,15 +13,18 @@ permissions:
   contents: read
 
 concurrency:
-  group: namespace-secondary-${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref }}
+  group: namespace-secondary-${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.event_name == 'pull_request' && github.event.pull_request.head.ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
   prepare-secondary-runtime-matrices:
     name: Prepare Secondary Runtime Matrices
     if: >
+      github.event_name == 'pull_request' ||
       github.event_name == 'workflow_dispatch' ||
-      github.event.workflow_run.conclusion == 'success'
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     outputs:
       arm64_linux_matrix: ${{ steps.render.outputs.arm64_linux_matrix }}
@@ -30,7 +34,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.ref }}
 
       - name: Render secondary runtime matrices
         id: render
@@ -42,8 +46,11 @@ jobs:
     name: Probe arm64-linux KVM availability
     needs: prepare-secondary-runtime-matrices
     if: >
+      github.event_name == 'pull_request' ||
       github.event_name == 'workflow_dispatch' ||
-      github.event.workflow_run.conclusion == 'success'
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push')
     runs-on:
       - nscloud-ubuntu-24.04-arm64-2x4-with-features
       - namespace-features:container.privileged=true;container.host-pid-namespace=true
@@ -112,8 +119,11 @@ jobs:
       - prepare-secondary-runtime-matrices
       - arm64-linux-kvm-probe
     if: >
-      (github.event_name == 'workflow_dispatch' ||
-      github.event.workflow_run.conclusion == 'success') &&
+      (github.event_name == 'pull_request' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push')) &&
       needs.arm64-linux-kvm-probe.outputs.kvm_available == 'true'
     runs-on:
       - ${{ matrix.shape != '' && format('nscloud-ubuntu-24.04-arm64-{0}-with-features', matrix.shape) || 'nscloud-ubuntu-24.04-arm64-with-features' }}
@@ -131,7 +141,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.ref }}
 
       - name: Install Nix
         uses: cachix/install-nix-action@v31
@@ -205,8 +215,11 @@ jobs:
     name: arm64-linux runtime runner regression
     needs: arm64-linux-kvm-probe
     if: >
-      (github.event_name == 'workflow_dispatch' ||
-      github.event.workflow_run.conclusion == 'success') &&
+      (github.event_name == 'pull_request' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push')) &&
       needs.arm64-linux-kvm-probe.outputs.kvm_available != 'true'
     runs-on: ubuntu-latest
     steps:
@@ -221,8 +234,11 @@ jobs:
     name: arm64-darwin / ${{ matrix.package }} (${{ matrix.shape }})
     needs: prepare-secondary-runtime-matrices
     if: >
+      github.event_name == 'pull_request' ||
       github.event_name == 'workflow_dispatch' ||
-      github.event.workflow_run.conclusion == 'success'
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push')
     runs-on:
       - ${{ matrix.shape != '' && format('nscloud-macos-sequoia-arm64-{0}-with-cache', matrix.shape) || 'nscloud-macos-sequoia-arm64-with-cache' }}
       - nscloud-cache-tag-firebreak-runtime-arm64-darwin
@@ -238,7 +254,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.ref }}
 
       - name: Install Nix
         uses: cachix/install-nix-action@v31

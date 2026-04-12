@@ -7,6 +7,9 @@ Firebreak uses a module-oriented layout instead of flat `scripts/` and `tests/` 
 The canonical glossary lives in [engineering/TERMINOLOGY.md](../../../engineering/TERMINOLOGY.md).
 Use that file when terminology in other docs is unclear.
 
+The canonical public CLI contract now lives above the runner in [engineering/CLI.md](../../../engineering/CLI.md).
+Use that document when deciding whether a command belongs in the human-facing `firebreak` surface or should stay internal plumbing.
+
 - `attempt`: one bounded change attempt with its own plan, validation evidence, review artifacts, and disposition
 - `workspace`: an isolated host-side checkout and state root used for one spec line or other logically related sequence of work
 - `tool`: the actual program inside the VM, such as `codex`, `claude`, `aider`, `python`, or `bash`
@@ -105,3 +108,4 @@ External recipes should stay declarative and thin.
 - Keep internal implementation files inside the module that owns them.
 - Keep `flake.nix` as assembly glue, not as the place where runtime logic accumulates.
 - Keep flake implementation helpers and focused output assembly under `nix/`.
+- Do not let runner implementation details redefine the cross-product public CLI without updating [engineering/CLI.md](../../../engineering/CLI.md) and the matching `org-specs/` contract.

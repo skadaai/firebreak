@@ -1,0 +1,106 @@
+# Public CLI
+
+Firebreak's public CLI is the product surface.
+
+The runner, launcher, registry, and builder exist to support that surface.
+
+If a routine user workflow requires understanding builder records, release-record files, namespace keys, or state-root plumbing, the UX is still too low-level.
+
+## Public mental model
+
+The public CLI should teach only three core nouns:
+
+- `path`: a local package root such as `./external/agent-orchestrator`
+- `package`: a published canonical identity such as `firebreak/agent-orchestrator`
+- `release`: an exact published version such as `firebreak/agent-orchestrator@0.1.0`
+
+Everything else is implementation detail unless the user explicitly asks for debugging or operator behavior.
+
+## Canonical public commands
+
+The intended public command set is:
+
+- `firebreak login`
+- `firebreak logout`
+- `firebreak build <path>`
+- `firebreak publish <path>`
+- `firebreak search <term>`
+- `firebreak run <package>`
+- `firebreak inspect <package>`
+- `firebreak versions <package>`
+
+These commands are the expected human-facing porcelain.
+
+## Intended user journeys
+
+### Publisher
+
+```sh
+firebreak login
+firebreak publish ./external/agent-orchestrator
+```
+
+### Consumer
+
+```sh
+firebreak search orchestrator
+firebreak run firebreak/agent-orchestrator
+```
+
+### Exact release
+
+```sh
+firebreak versions firebreak/agent-orchestrator
+firebreak run firebreak/agent-orchestrator@0.1.0
+```
+
+### Inspection
+
+```sh
+firebreak inspect firebreak/agent-orchestrator
+firebreak inspect firebreak/agent-orchestrator@0.1.0
+```
+
+## UX rules
+
+- Keep the public command set intentionally small.
+- Treat `firebreak publish <path>` as the main author workflow.
+- Treat `firebreak search <term>` and `firebreak run <package>` as the main consumer workflow.
+- Keep routine key management out of the normal user path.
+- Keep error messages short, actionable, and phrased in user-facing concepts.
+- Keep package-root metadata user-authored and generated publish-manifest details implementation-owned by default.
+
+## Plumbing versus porcelain
+
+The following product CLIs are useful, but they are plumbing:
+
+- `firebreak-registry`
+- `firebreak-builder`
+
+They are appropriate for:
+
+- operator workflows
+- local debugging
+- bringing up infrastructure before the public UX is collapsed
+
+They are not the intended normal user journey.
+
+## Package-root metadata
+
+The package root should own:
+
+- `firebreak.nix`
+- `firebreak.package.json`
+
+The public author workflow should not require users to hand-author generated publish-manifest details as a routine step.
+
+## Architecture implication
+
+The public CLI is a cross-product contract.
+
+- the launcher owns the human-facing entrypoint behavior
+- the runner owns runtime launch behavior
+- the registry owns publication, discovery, and package metadata surfaces
+- the builder owns trusted build, validation, and release work
+
+Each product should be judged by how well it serves the public CLI rather than by how visible its internals are.

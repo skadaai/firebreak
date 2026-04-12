@@ -316,6 +316,7 @@ EOF
         python3
       ];
       text = renderTemplate {
+        "@RUNNER_ROOT@" = builtins.toString ../../.;
         "@FIXTURE_PACKAGE_BIN@" = "${self.packages.${system}.${fixturePackage}}/bin/${fixturePackage}";
       } ../../modules/profiles/local/tests/test-smoke-port-publish-runtime.sh;
     };

@@ -1,21 +1,34 @@
 set -eu
 
-repo_root=@RUNNER_ROOT@
-if ! [ -f "$repo_root/flake.nix" ]; then
+runner_snapshot_root=@RUNNER_ROOT@
+if ! [ -f "$runner_snapshot_root/flake.nix" ]; then
   echo "tool smoke could not resolve the Firebreak runner root" >&2
   exit 1
 fi
-
-# shellcheck disable=SC1091
-. "$repo_root/modules/base/host/firebreak-project-config.sh"
 
 host_uid=$(id -u)
 host_gid=$(id -g)
 timeout_seconds=${FIREBREAK_SMOKE_TIMEOUT:-${CODEX_VM_SMOKE_TIMEOUT:-900}}
 firebreak_tmp_root=${FIREBREAK_TMPDIR:-${XDG_CACHE_HOME:-${HOME:-${TMPDIR:-/tmp}}/.cache}/firebreak/tmp}
 mkdir -p "$firebreak_tmp_root"
+smoke_tmp_dir=$(mktemp -d "$firebreak_tmp_root/tool-smoke.XXXXXX")
+repo_root=$smoke_tmp_dir/runner
 host_state_dir=$(mktemp -d "$firebreak_tmp_root/tool-smoke-state.XXXXXX")
 host_state_root=$(mktemp -d "$firebreak_tmp_root/tool-smoke-state-root.XXXXXX")
+
+cp -R "$runner_snapshot_root/." "$repo_root"
+chmod -R u+w "$repo_root"
+(
+  cd "$repo_root"
+  git init -q
+  git config user.email smoke@example.invalid
+  git config user.name "Firebreak Smoke"
+  git add -A
+  git commit -q -m "smoke"
+)
+
+# shellcheck disable=SC1091
+. "$repo_root/modules/base/host/firebreak-project-config.sh"
 
 state_sha256() {
   if command -v sha256sum >/dev/null 2>&1; then
@@ -31,6 +44,7 @@ workspace_state_key=$(printf '%.16s' "$workspace_state_key")
 expected_workspace_state_dir="/run/firebreak-state-root/workspaces/$workspace_state_key/@STATE_SUBDIR@"
 
 cleanup() {
+  rm -rf "$smoke_tmp_dir"
   rm -rf "$host_state_dir"
   rm -rf "$host_state_root"
 }

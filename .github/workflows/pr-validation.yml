@@ -1,0 +1,36 @@
+name: Firebreak PR Validation
+# Orchestrate PR checks from the PR branch so fast checks gate the expensive runtime jobs.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-validation-${{ github.event.pull_request.head.ref }}
+  cancel-in-progress: true
+
+jobs:
+  github-fast-checks:
+    name: GitHub Fast Checks
+    uses: ./.github/workflows/github-fast-checks.yml
+    with:
+      checkout_ref: ${{ github.sha }}
+    secrets: inherit
+
+  namespace-primary-runtime:
+    name: Namespace Primary Runtime
+    needs: github-fast-checks
+    uses: ./.github/workflows/namespace-primary-runtime.yml
+    with:
+      checkout_ref: ${{ github.sha }}
+    secrets: inherit
+
+  namespace-secondary-arch-runtime:
+    name: Namespace Secondary Arch Runtime
+    needs: namespace-primary-runtime
+    uses: ./.github/workflows/namespace-secondary-arch-runtime.yml
+    with:
+      checkout_ref: ${{ github.sha }}
+    secrets: inherit

@@ -3,11 +3,15 @@ name: Firebreak GitHub Fast Checks
 # Policy source: products/runner/guides/ci-multi-arch-testing.md
 
 on:
-  pull_request:
   push:
     branches:
       - main
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      checkout_ref:
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -26,6 +30,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'workflow_call' && inputs.checkout_ref || github.ref }}
 
       - name: Render hosted smoke matrix
         id: render
@@ -39,6 +45,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'workflow_call' && inputs.checkout_ref || github.ref }}
 
       - name: Install Nix
         uses: cachix/install-nix-action@v31
@@ -56,6 +64,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'workflow_call' && inputs.checkout_ref || github.ref }}
 
       - name: Install Nix
         uses: cachix/install-nix-action@v31
@@ -83,6 +93,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'workflow_call' && inputs.checkout_ref || github.ref }}
 
       - name: Install Nix
         uses: cachix/install-nix-action@v31

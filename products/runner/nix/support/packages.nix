@@ -38,6 +38,7 @@ rec {
         gnutar
       ];
       text = renderTemplate {
+        "@RUNNER_ROOT@" = builtins.toString ../../.;
         "@TOOL_BIN@" = toolBin;
         "@STATE_DIR_NAME@" = toolStateDirName;
         "@STATE_SUBDIR@" = toolStateSubdir;
@@ -109,6 +110,7 @@ rec {
         python3
       ];
       text = renderTemplate {
+        "@RUNNER_ROOT@" = builtins.toString ../../.;
         "@WORKLOAD_PACKAGE@" = workloadPackage;
         "@TOOL_BIN@" = toolBin;
         "@TOOL_DISPLAY_NAME@" = toolDisplayName;
@@ -381,6 +383,7 @@ EOF
         python3
       ];
       text = renderTemplate {
+        "@RUNNER_ROOT@" = builtins.toString ../../.;
         "@WORKLOAD_PACKAGE_BIN@" = "${self.packages.${system}.${workloadPackage}}/bin/${workloadPackage}";
         "@TOOL_DISPLAY_NAME@" = toolDisplayName;
         "@PROFILE_SUMMARY_SCRIPT@" = builtins.toString ../../modules/profiles/local/host/profile-summary.py;
@@ -404,6 +407,7 @@ EOF
         python3
       ];
       text = renderTemplate {
+        "@RUNNER_ROOT@" = builtins.toString ../../.;
         "@WORKLOAD_PACKAGE_BIN@" = "${self.packages.${system}.${workloadPackage}}/bin/${workloadPackage}";
         "@TOOL_DISPLAY_NAME@" = toolDisplayName;
       } ../../modules/base/tests/tool-warm-reuse-smoke.sh;

@@ -30,7 +30,7 @@ state_dir=$loop_tmp_dir/workspaces
 workspace_root=$loop_tmp_dir/checkouts
 shared_root=$loop_tmp_dir
 branch_suffix=$(basename "$loop_tmp_dir" | tr '.' '-')
-spec_path=specs/006-bounded-autonomous-change-loop/SPEC.md
+spec_path=products/runner/specs/006-bounded-autonomous-change-loop/SPEC.md
 
 workspace_cmd() {
   (

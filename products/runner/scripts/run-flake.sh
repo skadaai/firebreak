@@ -11,6 +11,7 @@ fi
 
 shift 2
 
+caller_dir=$PWD
 repo_root=$(git rev-parse --show-toplevel)
 scratch_root=${FIREBREAK_RUN_FLAKE_TMPDIR:-${XDG_CACHE_HOME:-${HOME:-${TMPDIR:-/tmp}}/.cache}/firebreak/run-flake}
 mkdir -p "$scratch_root"
@@ -42,7 +43,19 @@ mkdir -p "$src_dir"
 
 case "$flake_ref" in
   .#*)
-    flake_ref="path:$src_dir#${flake_ref#.\#}"
+    case "$caller_dir" in
+      "$repo_root")
+        flake_ref="path:$src_dir#${flake_ref#.\#}"
+        ;;
+      "$repo_root"/*)
+        caller_rel=${caller_dir#"$repo_root"/}
+        flake_ref="path:$src_dir/$caller_rel#${flake_ref#.\#}"
+        ;;
+      *)
+        echo "relative flake refs require a working directory inside the repository: $caller_dir" >&2
+        exit 1
+        ;;
+    esac
     ;;
   ./*#*)
     flake_path=${flake_ref%%#*}
@@ -50,7 +63,19 @@ case "$flake_ref" in
     flake_ref="path:$src_dir/${flake_path#./}#${flake_attr}"
     ;;
   .)
-    flake_ref="path:$src_dir"
+    case "$caller_dir" in
+      "$repo_root")
+        flake_ref="path:$src_dir"
+        ;;
+      "$repo_root"/*)
+        caller_rel=${caller_dir#"$repo_root"/}
+        flake_ref="path:$src_dir/$caller_rel"
+        ;;
+      *)
+        echo "relative flake refs require a working directory inside the repository: $caller_dir" >&2
+        exit 1
+        ;;
+    esac
     ;;
   ./*)
     flake_ref="path:$src_dir/${flake_ref#./}"

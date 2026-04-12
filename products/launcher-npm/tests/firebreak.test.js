@@ -16,20 +16,26 @@ const runLauncher = ({
   env = {},
   cwd = launcherRoot,
   pathEntries = [],
+  useLocalRoot = true,
 }) => {
   const effectivePath = pathEntries.length > 0
     ? pathEntries.join(path.delimiter)
     : process.env.PATH
 
+  const launcherEnv = {
+    ...process.env,
+    PATH: effectivePath,
+    ...env,
+  }
+
+  if (useLocalRoot) {
+    launcherEnv.FIREBREAK_LAUNCHER_PACKAGE_ROOT = runnerRoot
+  }
+
   return spawnSync(process.execPath, [launcherBin, ...args], {
     cwd,
     encoding: "utf8",
-    env: {
-      ...process.env,
-      FIREBREAK_LAUNCHER_PACKAGE_ROOT: runnerRoot,
-      PATH: effectivePath,
-      ...env,
-    },
+    env: launcherEnv,
   })
 }
 
@@ -97,6 +103,24 @@ test("lists VMs on Apple Silicon macOS without invoking nix", () => {
       FIREBREAK_LAUNCHER_TEST_ARCH: "arm64",
     },
     pathEntries: [fakeNix.binDir, process.env.PATH],
+  })
+
+  assert.equal(result.status, 0)
+  assert.match(result.stdout, /codex/)
+  assert.equal(fs.existsSync(fakeNix.argsFile), false)
+  assert.equal(fs.existsSync(fakeNix.cwdFile), false)
+})
+
+test("lists packaged workloads outside a local checkout", () => {
+  const tmpRoot = makeTempRoot()
+  const fakeNix = makeFakeNixDir(tmpRoot)
+  const externalCwd = path.join(tmpRoot, "outside-checkout")
+  fs.mkdirSync(externalCwd, { recursive: true })
+  const result = runLauncher({
+    args: ["vms"],
+    cwd: externalCwd,
+    pathEntries: [fakeNix.binDir, process.env.PATH],
+    useLocalRoot: false,
   })
 
   assert.equal(result.status, 0)

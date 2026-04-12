@@ -474,7 +474,10 @@ const runFirebreak = async () => {
   const localRoot = resolveLocalRoot()
   const flakeRef = needsNix ? resolveFlakeRef(localRoot) : ""
   const firebreakLibexecDir = resolveLibexecDir(localRoot)
-  const localWorkloadRegistry = localRoot ? createLocalWorkloadRegistry(resolvePublicWorkloadManifest(localRoot), resolveFlakeRef(localRoot)) : ""
+  const localWorkloadRegistry = createLocalWorkloadRegistry(
+    resolvePublicWorkloadManifest(localRoot),
+    resolveFlakeRef(localRoot)
+  )
   const reporter = await createReporter(flakeRef)
 
   if (reporter) {

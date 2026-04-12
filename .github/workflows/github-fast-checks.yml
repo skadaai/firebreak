@@ -31,7 +31,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event_name == 'workflow_call' && inputs.checkout_ref || github.ref }}
+          ref: ${{ inputs.checkout_ref != '' && inputs.checkout_ref || github.ref }}
 
       - name: Render hosted smoke matrix
         id: render
@@ -46,7 +46,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event_name == 'workflow_call' && inputs.checkout_ref || github.ref }}
+          ref: ${{ inputs.checkout_ref != '' && inputs.checkout_ref || github.ref }}
 
       - name: Install Nix
         uses: cachix/install-nix-action@v31
@@ -65,7 +65,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event_name == 'workflow_call' && inputs.checkout_ref || github.ref }}
+          ref: ${{ inputs.checkout_ref != '' && inputs.checkout_ref || github.ref }}
 
       - name: Install Nix
         uses: cachix/install-nix-action@v31
@@ -94,7 +94,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event_name == 'workflow_call' && inputs.checkout_ref || github.ref }}
+          ref: ${{ inputs.checkout_ref != '' && inputs.checkout_ref || github.ref }}
 
       - name: Install Nix
         uses: cachix/install-nix-action@v31

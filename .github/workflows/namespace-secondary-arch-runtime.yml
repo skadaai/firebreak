@@ -17,14 +17,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: namespace-secondary-${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.event_name == 'workflow_call' && inputs.checkout_ref || github.ref }}
+  group: namespace-secondary-${{ inputs.checkout_ref != '' && inputs.checkout_ref || github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref }}
   cancel-in-progress: true
 
 jobs:
   prepare-secondary-runtime-matrices:
     name: Prepare Secondary Runtime Matrices
     if: >
-      github.event_name == 'workflow_call' ||
+      inputs.checkout_ref != '' ||
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' &&
       github.event.workflow_run.conclusion == 'success' &&
@@ -38,7 +38,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.event_name == 'workflow_call' && inputs.checkout_ref || github.ref }}
+          ref: ${{ inputs.checkout_ref != '' && inputs.checkout_ref || github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
 
       - name: Render secondary runtime matrices
         id: render
@@ -50,7 +50,7 @@ jobs:
     name: Probe arm64-linux KVM availability
     needs: prepare-secondary-runtime-matrices
     if: >
-      github.event_name == 'workflow_call' ||
+      inputs.checkout_ref != '' ||
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' &&
       github.event.workflow_run.conclusion == 'success' &&
@@ -123,7 +123,7 @@ jobs:
       - prepare-secondary-runtime-matrices
       - arm64-linux-kvm-probe
     if: >
-      (github.event_name == 'workflow_call' ||
+      (inputs.checkout_ref != '' ||
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' &&
       github.event.workflow_run.conclusion == 'success' &&
@@ -145,7 +145,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.event_name == 'workflow_call' && inputs.checkout_ref || github.ref }}
+          ref: ${{ inputs.checkout_ref != '' && inputs.checkout_ref || github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
 
       - name: Install Nix
         uses: cachix/install-nix-action@v31
@@ -219,7 +219,7 @@ jobs:
     name: arm64-linux runtime runner regression
     needs: arm64-linux-kvm-probe
     if: >
-      (github.event_name == 'workflow_call' ||
+      (inputs.checkout_ref != '' ||
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' &&
       github.event.workflow_run.conclusion == 'success' &&
@@ -238,7 +238,7 @@ jobs:
     name: arm64-darwin / ${{ matrix.package }} (${{ matrix.shape }})
     needs: prepare-secondary-runtime-matrices
     if: >
-      github.event_name == 'workflow_call' ||
+      inputs.checkout_ref != '' ||
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' &&
       github.event.workflow_run.conclusion == 'success' &&
@@ -258,7 +258,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.event_name == 'workflow_call' && inputs.checkout_ref || github.ref }}
+          ref: ${{ inputs.checkout_ref != '' && inputs.checkout_ref || github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
 
       - name: Install Nix
         uses: cachix/install-nix-action@v31

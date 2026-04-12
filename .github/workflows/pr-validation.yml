@@ -16,7 +16,7 @@ jobs:
     name: GitHub Fast Checks
     uses: ./.github/workflows/github-fast-checks.yml
     with:
-      checkout_ref: ${{ github.sha }}
+      checkout_ref: ${{ github.event.pull_request.head.sha }}
     secrets: inherit
 
   namespace-primary-runtime:
@@ -24,7 +24,7 @@ jobs:
     needs: github-fast-checks
     uses: ./.github/workflows/namespace-primary-runtime.yml
     with:
-      checkout_ref: ${{ github.sha }}
+      checkout_ref: ${{ github.event.pull_request.head.sha }}
     secrets: inherit
 
   namespace-secondary-arch-runtime:
@@ -32,5 +32,5 @@ jobs:
     needs: namespace-primary-runtime
     uses: ./.github/workflows/namespace-secondary-arch-runtime.yml
     with:
-      checkout_ref: ${{ github.sha }}
+      checkout_ref: ${{ github.event.pull_request.head.sha }}
     secrets: inherit

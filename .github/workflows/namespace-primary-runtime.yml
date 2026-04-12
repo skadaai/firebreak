@@ -17,14 +17,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: namespace-primary-${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.event_name == 'workflow_call' && inputs.checkout_ref || github.ref }}
+  group: namespace-primary-${{ inputs.checkout_ref != '' && inputs.checkout_ref || github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref }}
   cancel-in-progress: true
 
 jobs:
   prepare-primary-runtime-matrix:
     name: Prepare Primary Runtime Matrix
     if: >
-      github.event_name == 'workflow_call' ||
+      inputs.checkout_ref != '' ||
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' &&
       github.event.workflow_run.conclusion == 'success' &&
@@ -37,7 +37,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.event_name == 'workflow_call' && inputs.checkout_ref || github.ref }}
+          ref: ${{ inputs.checkout_ref != '' && inputs.checkout_ref || github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
 
       - name: Render primary runtime matrix
         id: render
@@ -47,7 +47,7 @@ jobs:
     name: ${{ matrix.package }} (${{ matrix.shape }})
     needs: prepare-primary-runtime-matrix
     if: >
-      github.event_name == 'workflow_call' ||
+      inputs.checkout_ref != '' ||
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' &&
       github.event.workflow_run.conclusion == 'success' &&
@@ -66,7 +66,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.event_name == 'workflow_call' && inputs.checkout_ref || github.ref }}
+          ref: ${{ inputs.checkout_ref != '' && inputs.checkout_ref || github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
 
       - name: Install Nix
         uses: cachix/install-nix-action@v31

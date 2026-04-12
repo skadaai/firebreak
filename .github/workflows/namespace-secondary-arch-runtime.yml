@@ -12,6 +12,9 @@ on:
       checkout_ref:
         required: false
         type: string
+      checkout_repository:
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -38,6 +41,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
+          repository: ${{ inputs.checkout_repository != '' && inputs.checkout_repository || github.repository }}
           ref: ${{ inputs.checkout_ref != '' && inputs.checkout_ref || github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
 
       - name: Render secondary runtime matrices
@@ -145,6 +149,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
+          repository: ${{ inputs.checkout_repository != '' && inputs.checkout_repository || github.repository }}
           ref: ${{ inputs.checkout_ref != '' && inputs.checkout_ref || github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
 
       - name: Install Nix
@@ -289,6 +294,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
+          repository: ${{ inputs.checkout_repository != '' && inputs.checkout_repository || github.repository }}
           ref: ${{ inputs.checkout_ref != '' && inputs.checkout_ref || github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
 
       - name: Install Nix

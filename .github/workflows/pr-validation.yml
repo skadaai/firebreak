@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pr-validation-${{ github.event.pull_request.head.ref }}
+  group: pr-validation-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
@@ -17,6 +17,7 @@ jobs:
     uses: ./.github/workflows/github-fast-checks.yml
     with:
       checkout_ref: ${{ github.event.pull_request.head.sha }}
+      checkout_repository: ${{ github.event.pull_request.head.repo.full_name }}
     secrets: inherit
 
   namespace-primary-runtime:
@@ -25,6 +26,7 @@ jobs:
     uses: ./.github/workflows/namespace-primary-runtime.yml
     with:
       checkout_ref: ${{ github.event.pull_request.head.sha }}
+      checkout_repository: ${{ github.event.pull_request.head.repo.full_name }}
     secrets: inherit
 
   namespace-secondary-arch-runtime:
@@ -33,4 +35,5 @@ jobs:
     uses: ./.github/workflows/namespace-secondary-arch-runtime.yml
     with:
       checkout_ref: ${{ github.event.pull_request.head.sha }}
+      checkout_repository: ${{ github.event.pull_request.head.repo.full_name }}
     secrets: inherit

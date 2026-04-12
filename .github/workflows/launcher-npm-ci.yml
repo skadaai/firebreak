@@ -4,12 +4,16 @@ on:
   pull_request:
     paths:
       - 'products/launcher-npm/**'
+      - 'products/runner/modules/base/host/*.sh'
+      - 'products/runner/share/public-workloads.json'
       - '.github/workflows/launcher-npm-ci.yml'
   push:
     branches:
       - main
     paths:
       - 'products/launcher-npm/**'
+      - 'products/runner/modules/base/host/*.sh'
+      - 'products/runner/share/public-workloads.json'
       - '.github/workflows/launcher-npm-ci.yml'
   workflow_dispatch:
 

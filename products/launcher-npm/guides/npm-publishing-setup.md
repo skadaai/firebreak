@@ -14,6 +14,6 @@ This guide covers the manual setup required for the `launcher-npm-publish.yml` w
 
 ## Publish flow
 
-1. Merge a change to `main` that touches the npm launcher product.
+1. Merge a change to `main` that touches the npm launcher product or one of its tracked runner-owned symlink targets.
 2. GitHub Actions stages `products/launcher-npm` into a temporary directory with `cp -LR`.
 3. The staged copy is published with `npm publish --access public`.

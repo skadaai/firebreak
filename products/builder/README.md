@@ -38,3 +38,7 @@ Current scope of the rebuilt slice:
 - Bun-native tests
 
 Old record-writing and file-state plumbing were intentionally removed instead of being carried forward.
+
+Manual hosted setup guidance shared with the registry product lives in:
+
+- [../registry/guides/hosted-devops-bootstrap.md](../registry/guides/hosted-devops-bootstrap.md)

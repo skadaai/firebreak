@@ -19,7 +19,7 @@ describe("createRegistryApp", () => {
       runtime: "bun",
       framework: "elysia",
       cacheBackend: "attic",
-      metadataBackend: "postgres",
+      metadataBackend: "sqlite",
       stateRoot: "/tmp/firebreak-registry",
     })
   })
@@ -33,7 +33,7 @@ describe("createRegistryApp", () => {
       runtime: "bun",
       framework: "elysia",
       cacheBackend: "attic",
-      metadataBackend: "postgres",
+      metadataBackend: "sqlite",
       host: "127.0.0.1",
       port: 3100,
     })

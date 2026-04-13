@@ -1,0 +1,141 @@
+import { afterEach, describe, expect, test } from "bun:test"
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import path from "node:path"
+
+import { preparePublication } from "../src/publication-preparation"
+import {
+  openRegistryStateStore,
+  resolveRegistryDatabasePath,
+  submitPreparedPublication,
+} from "../src/state-store"
+
+const createdStores: Array<ReturnType<typeof openRegistryStateStore>> = []
+
+afterEach(() => {
+  while (createdStores.length > 0) {
+    createdStores.pop()!.close()
+  }
+})
+
+const makePackageRoot = () => {
+  const packageRoot = mkdtempSync(path.join(tmpdir(), "firebreak-registry-state-package-"))
+  mkdirSync(path.join(packageRoot, "tests"), { recursive: true })
+  writeFileSync(path.join(packageRoot, "firebreak.nix"), "{ }\n")
+  writeFileSync(path.join(packageRoot, "flake.nix"), "{ }\n")
+  writeFileSync(path.join(packageRoot, "tests", "smoke.nix"), "{ }\n")
+  writeFileSync(
+    path.join(packageRoot, "firebreak.package.json"),
+    `${JSON.stringify({
+      package: "community/example",
+      description: "Example package",
+      license: "FSL-1.1-MIT",
+      homepage: "https://github.com/firebreak/example",
+      channel: "stable",
+      requiredCapabilities: ["interactive-console"],
+      launch: {
+        type: "nix-package",
+        description: "Example Firebreak VM",
+        packageName: "firebreak-example",
+      },
+      source: {
+        include: [
+          "firebreak.nix",
+          "firebreak.package.json",
+          "flake.nix",
+          "tests",
+        ],
+      },
+    }, null, 2)}\n`,
+  )
+
+  return packageRoot
+}
+
+const makeStore = () => {
+  const stateRoot = mkdtempSync(path.join(tmpdir(), "firebreak-registry-state-root-"))
+  const store = openRegistryStateStore(stateRoot)
+  createdStores.push(store)
+  return { stateRoot, store }
+}
+
+describe("openRegistryStateStore", () => {
+  test("persists prepared publications and lists package versions", () => {
+    const packageRoot = makePackageRoot()
+    const preparedPublication = preparePublication({
+      packageRoot,
+      version: "0.1.0",
+      repositoryUrl: "https://github.com/firebreak/example",
+      commit: "abc123def456",
+      systems: ["x86_64-linux"],
+      hostSystems: ["x86_64-linux", "aarch64-darwin"],
+    })
+    const { stateRoot, store } = makeStore()
+
+    expect(resolveRegistryDatabasePath(stateRoot)).toEndWith("registry.sqlite")
+
+    const submittedPublication = submitPreparedPublication(
+      preparedPublication,
+      "community-maintainers",
+      "community-key",
+      "signed-publication",
+      "2026-04-13T00:00:00Z",
+    )
+
+    store.persistPreparedPublication(submittedPublication)
+
+    expect(store.getPackageVersion("community/example", "0.1.0")).toEqual(
+      submittedPublication.packageVersionRecord,
+    )
+    expect(store.getSourceRecord("community/example", "0.1.0")).toEqual(
+      submittedPublication.sourceRecord,
+    )
+    expect(store.getPublicationRecord("community/example", "0.1.0")).toEqual(
+      submittedPublication.publicationRecord,
+    )
+    expect(store.listPackageVersions("community/example")).toEqual(["0.1.0"])
+  })
+
+  test("persists build, validation, and release records", () => {
+    const { store } = makeStore()
+
+    const buildRecord = store.upsertBuildRecord({
+      package: "community/example",
+      version: "0.1.0",
+      sourceDigest: `sha256:${"a".repeat(64)}`,
+      targetSystem: "x86_64-linux",
+      status: "passed",
+      outputDigests: [`sha256:${"b".repeat(64)}`],
+      cachePublicationState: "pending",
+    })
+    const validationRecord = store.upsertValidationRecord({
+      package: "community/example",
+      version: "0.1.0",
+      hostSystem: "x86_64-linux",
+      runtimeBackend: "local",
+      requiredCapabilities: ["interactive-console"],
+      status: "passed",
+      evidenceLinks: ["artifacts://validation-1"],
+    })
+    const releaseRecord = store.upsertReleaseRecord({
+      package: "community/example",
+      version: "0.1.0",
+      channel: "stable",
+      status: "published",
+      sourceDigest: `sha256:${"a".repeat(64)}`,
+      missingSystems: [],
+      failureReasons: [],
+      launch: {
+        type: "nix-package",
+        description: "Example Firebreak VM",
+        flakeRef: "github:skadaai/firebreak?dir=products/runner",
+        packageName: "firebreak-example",
+      },
+      sourceSnapshotPath: null,
+    })
+
+    expect(store.getBuildRecord("community/example", "0.1.0", "x86_64-linux")).toEqual(buildRecord)
+    expect(store.getValidationRecord("community/example", "0.1.0", "x86_64-linux")).toEqual(validationRecord)
+    expect(store.getReleaseRecord("community/example", "0.1.0")).toEqual(releaseRecord)
+  })
+})

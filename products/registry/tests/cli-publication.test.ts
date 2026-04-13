@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 
 import { parseRegistryCommand, runRegistryCli } from "../src/cli"
+import { openRegistryStateStore } from "../src/state-store"
 
 const makePackageRoot = () => {
   const packageRoot = mkdtempSync(path.join(tmpdir(), "firebreak-registry-cli-package-root-"))
@@ -14,7 +15,7 @@ const makePackageRoot = () => {
   writeFileSync(
     path.join(packageRoot, "firebreak.package.json"),
     `${JSON.stringify({
-      package: "firebreak/example",
+      package: "community/example",
       description: "Example package",
       license: "FSL-1.1-MIT",
       homepage: "https://github.com/firebreak/example",
@@ -64,6 +65,28 @@ describe("parseRegistryCommand", () => {
       hostSystems: ["aarch64-darwin"],
     })
   })
+
+  test("parses submit-publication commands", () => {
+    expect(parseRegistryCommand([
+      "submit-publication",
+      "/tmp/prepared.json",
+      "--author",
+      "community-maintainers",
+      "--author-key-id",
+      "community-key",
+      "--author-signature",
+      "signed-publication",
+      "--submitted-at",
+      "2026-04-13T00:00:00Z",
+    ])).toEqual({
+      kind: "submit-publication",
+      publicationPath: "/tmp/prepared.json",
+      author: "community-maintainers",
+      authorKeyId: "community-key",
+      authorSignature: "signed-publication",
+      submittedAt: "2026-04-13T00:00:00Z",
+    })
+  })
 })
 
 describe("runRegistryCli", () => {
@@ -94,7 +117,7 @@ describe("runRegistryCli", () => {
     expect(stderr).toEqual([])
     expect(JSON.parse(stdout[0]!)).toMatchObject({
       packageVersionRecord: {
-        package: "firebreak/example",
+        package: "community/example",
         version: "0.1.0",
       },
       publicationCandidate: {
@@ -102,5 +125,73 @@ describe("runRegistryCli", () => {
         hostSystems: ["aarch64-darwin"],
       },
     })
+  })
+
+  test("persists a prepared publication into the registry state store", async () => {
+    const packageRoot = makePackageRoot()
+    const stateRoot = mkdtempSync(path.join(tmpdir(), "firebreak-registry-cli-state-root-"))
+    const preparedOutput: string[] = []
+
+    const prepareExitCode = await runRegistryCli([
+      "prepare-publication",
+      packageRoot,
+      "--version",
+      "0.1.0",
+      "--repository-url",
+      "https://github.com/firebreak/example",
+      "--commit",
+      "abc123def456",
+      "--system",
+      "x86_64-linux",
+      "--host-system",
+      "aarch64-darwin",
+    ], {
+      stdout: (line) => preparedOutput.push(line),
+      stderr: () => {},
+    }, {
+      FIREBREAK_REGISTRY_STATE_ROOT: stateRoot,
+    })
+
+    expect(prepareExitCode).toBe(0)
+
+    const preparedPath = path.join(stateRoot, "prepared-publication.json")
+    writeFileSync(preparedPath, preparedOutput[0]!)
+
+    const stdout: string[] = []
+    const stderr: string[] = []
+    const submitExitCode = await runRegistryCli([
+      "submit-publication",
+      preparedPath,
+      "--author",
+      "community-maintainers",
+      "--author-key-id",
+      "community-key",
+      "--author-signature",
+      "signed-publication",
+      "--submitted-at",
+      "2026-04-13T00:00:00Z",
+    ], {
+      stdout: (line) => stdout.push(line),
+      stderr: (line) => stderr.push(line),
+    }, {
+      FIREBREAK_REGISTRY_STATE_ROOT: stateRoot,
+    })
+
+    expect(submitExitCode).toBe(0)
+    expect(stderr).toEqual([])
+    expect(JSON.parse(stdout[0]!)).toEqual({
+      stored: "publication",
+      package: "community/example",
+      version: "0.1.0",
+      stateRoot,
+    })
+
+    const store = openRegistryStateStore(stateRoot)
+    expect(store.getPublicationRecord("community/example", "0.1.0")).toMatchObject({
+      author: "community-maintainers",
+      channel: "stable",
+      sourceDigest: expect.any(String),
+    })
+    store.close()
   })
 })

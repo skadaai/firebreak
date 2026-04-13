@@ -3,7 +3,7 @@ export const registryServiceInfo = {
   runtime: "bun",
   framework: "elysia",
   cacheBackend: "attic",
-  metadataBackend: "postgres",
+  metadataBackend: "sqlite",
 } as const
 
 export type RegistryServiceInfo = typeof registryServiceInfo

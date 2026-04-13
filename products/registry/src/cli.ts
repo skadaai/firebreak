@@ -1,7 +1,20 @@
+import { readFileSync } from "node:fs"
+
+import {
+  validateHostValidationRecord,
+  validatePackageBuildRecord,
+  validateReleaseRecord,
+} from "../../../platform/contracts/lib/build-records.js"
 import { loadRegistryConfig } from "./config"
 import { createRegistryApp } from "./http/app"
 import { preparePublication } from "./publication-preparation"
 import { registryServiceInfo } from "./service-info"
+import {
+  openRegistryStateStore,
+  readPreparedPublicationFile,
+  resolveRegistryDatabasePath,
+  submitPreparedPublication,
+} from "./state-store"
 
 type RegistryIo = {
   stdout: (line: string) => void
@@ -19,6 +32,26 @@ type RegistryCommand =
       systems: string[]
       hostSystems: string[]
     }
+  | {
+      kind: "submit-publication"
+      publicationPath: string
+      author: string
+      authorKeyId: string
+      authorSignature: string
+      submittedAt: string | null
+    }
+  | {
+      kind: "record-build"
+      recordPath: string
+    }
+  | {
+      kind: "record-validation"
+      recordPath: string
+    }
+  | {
+      kind: "record-release"
+      recordPath: string
+    }
   | { kind: "serve" }
 
 const usage = [
@@ -26,12 +59,18 @@ const usage = [
   "  firebreak-registry doctor",
   "  firebreak-registry serve",
   "  firebreak-registry prepare-publication <path> --version <version> --repository-url <https-url> --commit <commit> --system <system> [--system <system> ...] --host-system <system> [--host-system <system> ...]",
+  "  firebreak-registry submit-publication <prepared-publication.json> --author <author> --author-key-id <key-id> --author-signature <signature> [--submitted-at <iso8601>]",
+  "  firebreak-registry record-build <build-record.json>",
+  "  firebreak-registry record-validation <validation-record.json>",
+  "  firebreak-registry record-release <release-record.json>",
 ].join("\n")
 
 const defaultIo: RegistryIo = {
   stdout: (line) => process.stdout.write(`${line}\n`),
   stderr: (line) => process.stderr.write(`${line}\n`),
 }
+
+const readJsonFile = (filePath: string): unknown => JSON.parse(readFileSync(filePath, "utf8"))
 
 export const parseRegistryCommand = (argv: readonly string[]): RegistryCommand => {
   const [subcommand, ...rest] = argv
@@ -116,6 +155,94 @@ export const parseRegistryCommand = (argv: readonly string[]): RegistryCommand =
         throw new Error(usage)
       }
       return { kind: "serve" }
+    case "submit-publication": {
+      const mutableArgs = [...rest]
+      const publicationPath = mutableArgs.shift()
+
+      if (!publicationPath) {
+        throw new Error("submit-publication requires a prepared-publication JSON path")
+      }
+
+      let author: string | null = null
+      let authorKeyId: string | null = null
+      let authorSignature: string | null = null
+      let submittedAt: string | null = null
+
+      while (mutableArgs.length > 0) {
+        const token = mutableArgs.shift()!
+        const value = mutableArgs.shift()
+
+        if (!value || value.startsWith("--")) {
+          throw new Error(`${token} requires a value`)
+        }
+
+        switch (token) {
+          case "--author":
+            author = value
+            break
+          case "--author-key-id":
+            authorKeyId = value
+            break
+          case "--author-signature":
+            authorSignature = value
+            break
+          case "--submitted-at":
+            submittedAt = value
+            break
+          default:
+            throw new Error(usage)
+        }
+      }
+
+      if (!author) {
+        throw new Error("--author is required")
+      }
+      if (!authorKeyId) {
+        throw new Error("--author-key-id is required")
+      }
+      if (!authorSignature) {
+        throw new Error("--author-signature is required")
+      }
+
+      return {
+        kind: "submit-publication",
+        publicationPath,
+        author,
+        authorKeyId,
+        authorSignature,
+        submittedAt,
+      }
+    }
+    case "record-build": {
+      if (rest.length !== 1) {
+        throw new Error("record-build requires a build-record JSON path")
+      }
+
+      return {
+        kind: "record-build",
+        recordPath: rest[0]!,
+      }
+    }
+    case "record-validation": {
+      if (rest.length !== 1) {
+        throw new Error("record-validation requires a validation-record JSON path")
+      }
+
+      return {
+        kind: "record-validation",
+        recordPath: rest[0]!,
+      }
+    }
+    case "record-release": {
+      if (rest.length !== 1) {
+        throw new Error("record-release requires a release-record JSON path")
+      }
+
+      return {
+        kind: "record-release",
+        recordPath: rest[0]!,
+      }
+    }
     default:
       throw new Error(usage)
   }
@@ -124,10 +251,11 @@ export const parseRegistryCommand = (argv: readonly string[]): RegistryCommand =
 export const runRegistryCli = async (
   argv: readonly string[],
   io: RegistryIo = defaultIo,
+  env: Record<string, string | undefined> = Bun.env,
 ): Promise<number> => {
   try {
     const command = parseRegistryCommand(argv)
-    const config = loadRegistryConfig()
+    const config = loadRegistryConfig(env)
 
     if (command.kind === "doctor") {
       io.stdout(JSON.stringify({
@@ -135,6 +263,7 @@ export const runRegistryCli = async (
         host: config.host,
         port: config.port,
         stateRoot: config.stateRoot,
+        databasePath: resolveRegistryDatabasePath(config.stateRoot),
       }, null, 2))
       return 0
     }
@@ -142,6 +271,84 @@ export const runRegistryCli = async (
     if (command.kind === "prepare-publication") {
       io.stdout(JSON.stringify(preparePublication(command), null, 2))
       return 0
+    }
+
+    if (command.kind === "submit-publication") {
+      const store = openRegistryStateStore(config.stateRoot)
+      try {
+        const persistedPublication = submitPreparedPublication(
+          readPreparedPublicationFile(command.publicationPath),
+          command.author,
+          command.authorKeyId,
+          command.authorSignature,
+          command.submittedAt ?? new Date().toISOString(),
+        )
+        store.persistPreparedPublication(persistedPublication)
+        io.stdout(JSON.stringify({
+          stored: "publication",
+          package: persistedPublication.packageVersionRecord.package,
+          version: persistedPublication.packageVersionRecord.version,
+          stateRoot: config.stateRoot,
+        }, null, 2))
+        return 0
+      } finally {
+        store.close()
+      }
+    }
+
+    if (command.kind === "record-build") {
+      const store = openRegistryStateStore(config.stateRoot)
+      try {
+        const record = store.upsertBuildRecord(
+          validatePackageBuildRecord(readJsonFile(command.recordPath)),
+        )
+        io.stdout(JSON.stringify({
+          stored: "build",
+          package: record.package,
+          version: record.version,
+          targetSystem: record.targetSystem,
+        }, null, 2))
+        return 0
+      } finally {
+        store.close()
+      }
+    }
+
+    if (command.kind === "record-validation") {
+      const store = openRegistryStateStore(config.stateRoot)
+      try {
+        const record = store.upsertValidationRecord(
+          validateHostValidationRecord(readJsonFile(command.recordPath)),
+        )
+        io.stdout(JSON.stringify({
+          stored: "validation",
+          package: record.package,
+          version: record.version,
+          hostSystem: record.hostSystem,
+        }, null, 2))
+        return 0
+      } finally {
+        store.close()
+      }
+    }
+
+    if (command.kind === "record-release") {
+      const store = openRegistryStateStore(config.stateRoot)
+      try {
+        const record = store.upsertReleaseRecord(
+          validateReleaseRecord(readJsonFile(command.recordPath)),
+        )
+        io.stdout(JSON.stringify({
+          stored: "release",
+          package: record.package,
+          version: record.version,
+          channel: record.channel,
+          status: record.status,
+        }, null, 2))
+        return 0
+      } finally {
+        store.close()
+      }
     }
 
     const app = createRegistryApp(config).listen({

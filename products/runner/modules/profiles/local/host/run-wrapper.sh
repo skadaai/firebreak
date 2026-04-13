@@ -1151,6 +1151,7 @@ stdout_log_path = os.environ["FIREBREAK_ATTACH_STDOUT_LOG"]
 status_path = os.environ["FIREBREAK_ATTACH_STATUS_PATH"]
 relay_path = os.environ["FIREBREAK_ATTACH_RELAY_PATH"]
 attach_trace_log = os.environ.get("FIREBREAK_ATTACH_TRACE_LOG", "")
+command_exit_code_path = os.environ.get("FIREBREAK_ATTACH_EXIT_CODE_PATH", "")
 
 relay_spec = importlib.util.spec_from_file_location("firebreak_attach_relay", relay_path)
 relay = importlib.util.module_from_spec(relay_spec)
@@ -1313,6 +1314,14 @@ def current_command_stage() -> str:
         return stage
     if command_stream_stage.startswith("command-exit:"):
         return command_stream_stage
+    if command_exit_code_path:
+        try:
+            with open(command_exit_code_path, "r", encoding="utf-8") as handle:
+                exit_code = handle.read().strip()
+        except OSError:
+            exit_code = ""
+        if exit_code and exit_code.lstrip("-").isdigit():
+            return f"command-exit:{exit_code}"
     if stage:
         return stage
     return command_stream_stage
@@ -2032,6 +2041,7 @@ EOF
   export FIREBREAK_ATTACH_RUNNER_SCRIPT="$attach_runner_script"
   export FIREBREAK_ATTACH_RELAY_PATH="$attach_relay_script"
   export FIREBREAK_ATTACH_STATUS_PATH="$attach_pipe_status_file"
+  export FIREBREAK_ATTACH_EXIT_CODE_PATH="$host_exec_output_dir/exit_code"
   python3 "$attach_driver_script" || runner_status=$?
   if [ -f "$attach_pipe_status_file" ]; then
     IFS= read -r attach_pipe_status < "$attach_pipe_status_file" || attach_pipe_status=$runner_status

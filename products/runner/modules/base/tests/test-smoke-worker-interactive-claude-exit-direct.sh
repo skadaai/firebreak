@@ -185,7 +185,10 @@ with open(log_path, "wb") as log_file, open(normalized_log_path, "w", encoding="
 
     exit_confirm_marker = "Press Ctrl-C again to exit"
     exit_confirm_compact = compact(exit_confirm_marker)
-    FALLBACK_SECOND_INTERRUPT_SECONDS = 8
+    # The attach relay escalates a repeated Ctrl-C only when the second one lands
+    # within an 8 second window. Keep this comfortably below that to avoid CI
+    # scheduler jitter turning the second Ctrl-C into a plain terminal input.
+    FALLBACK_SECOND_INTERRUPT_SECONDS = 6
 
     transcript = bytearray()
     saw_interactive_attach = False

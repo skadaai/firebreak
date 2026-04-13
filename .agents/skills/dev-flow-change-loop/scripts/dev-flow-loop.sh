@@ -70,6 +70,48 @@ require_file() {
   fi
 }
 
+run_with_timeout() {
+  timeout_seconds=$1
+  shift
+
+  if command -v timeout >/dev/null 2>&1; then
+    timeout "$timeout_seconds" "$@"
+    return
+  fi
+
+  timeout_flag=$(mktemp "${TMPDIR:-/tmp}/dev-flow-timeout.XXXXXX")
+  rm -f "$timeout_flag"
+
+  "$@" &
+  command_pid=$!
+  (
+    sleep "$timeout_seconds"
+    if kill -0 "$command_pid" 2>/dev/null; then
+      : >"$timeout_flag"
+      kill -TERM "$command_pid" 2>/dev/null || true
+      sleep 1
+      kill -KILL "$command_pid" 2>/dev/null || true
+    fi
+  ) &
+  watchdog_pid=$!
+
+  command_status=0
+  if ! wait "$command_pid"; then
+    command_status=$?
+  fi
+
+  kill "$watchdog_pid" 2>/dev/null || true
+  wait "$watchdog_pid" 2>/dev/null || true
+
+  if [ -f "$timeout_flag" ]; then
+    rm -f "$timeout_flag"
+    return 124
+  fi
+
+  rm -f "$timeout_flag"
+  return "$command_status"
+}
+
 load_workspace() {
   workspace_id=$1
   workspace_state_root=$state_dir/$workspace_id
@@ -264,7 +306,7 @@ run_validation_suites() {
     while :; do
       check_runtime_budget
       set +e
-      suite_output=$(timeout "$remaining_runtime_secs" bash "$workspace_script" validate --workspace-id "$workspace_id" "$suite_name")
+      suite_output=$(run_with_timeout "$remaining_runtime_secs" bash "$workspace_script" validate --workspace-id "$workspace_id" "$suite_name")
       suite_status=$?
       set -e
 

@@ -163,7 +163,7 @@ exec nix run "$flake_ref#${workload.packageName}" -- "$@"
       `${workload.name}\t${workload.description}\t${path.join(tempRoot, workload.packageName)}`
     )).join("\n") + "\n"
   )
-  return registryPath
+  return { registryPath, tempRoot }
 }
 
 const resolveLibexecDir = (localRoot) => {
@@ -474,10 +474,13 @@ const runFirebreak = async () => {
   const localRoot = resolveLocalRoot()
   const flakeRef = needsNix ? resolveFlakeRef(localRoot) : ""
   const firebreakLibexecDir = resolveLibexecDir(localRoot)
-  const localWorkloadRegistry = createLocalWorkloadRegistry(
-    resolvePublicWorkloadManifest(localRoot),
-    resolveFlakeRef(localRoot)
-  )
+  const workloadRegistryOverride = process.env.FIREBREAK_WORKLOAD_REGISTRY || ""
+  const localWorkloadRegistry = workloadRegistryOverride
+    ? null
+    : createLocalWorkloadRegistry(
+        resolvePublicWorkloadManifest(localRoot),
+        resolveFlakeRef(localRoot)
+      )
   const reporter = await createReporter(flakeRef)
 
   if (reporter) {
@@ -485,6 +488,7 @@ const runFirebreak = async () => {
   }
 
   let result
+  let reporterCleared = false
   try {
     result = await new Promise((resolve, reject) => {
       const child = spawn(
@@ -496,7 +500,7 @@ const runFirebreak = async () => {
             ...process.env,
             FIREBREAK_LIBEXEC_DIR: firebreakLibexecDir,
             FIREBREAK_FLAKE_REF: flakeRef,
-            FIREBREAK_WORKLOAD_REGISTRY: process.env.FIREBREAK_WORKLOAD_REGISTRY || localWorkloadRegistry,
+            FIREBREAK_WORKLOAD_REGISTRY: workloadRegistryOverride || localWorkloadRegistry.registryPath,
             FIREBREAK_NIX_ACCEPT_FLAKE_CONFIG: needsNix && !nixHelpersDisabled ? "1" : "",
             FIREBREAK_NIX_EXTRA_EXPERIMENTAL_FEATURES: needsNix && !nixHelpersDisabled ? "nix-command flakes" : ""
           },
@@ -505,6 +509,10 @@ const runFirebreak = async () => {
       )
 
       child.on("error", reject)
+      child.on("spawn", () => {
+        reporter?.clear?.()
+        reporterCleared = true
+      })
       child.on("exit", (status, signal) => {
         resolve({ status, signal })
       })
@@ -512,9 +520,13 @@ const runFirebreak = async () => {
   } catch (error) {
     reporter?.stop(false)
     fail(`unable to launch Firebreak shell entrypoint: ${error.message}`)
+  } finally {
+    if (localWorkloadRegistry?.tempRoot) {
+      fs.rmSync(localWorkloadRegistry.tempRoot, { recursive: true, force: true })
+    }
   }
 
-  if (reporter) {
+  if (reporter && !reporterCleared) {
     reporter.stop(result.status === 0)
   }
 

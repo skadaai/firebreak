@@ -10,7 +10,7 @@ If a routine user workflow requires understanding builder records, release-recor
 
 The public CLI should teach only three core nouns:
 
-- `path`: a local package root such as `./external/agent-orchestrator`
+- `path`: a local package root such as `./community/agent-orchestrator`
 - `package`: a published canonical identity such as `firebreak/agent-orchestrator`
 - `release`: an exact published version such as `firebreak/agent-orchestrator@0.1.0`
 
@@ -37,13 +37,13 @@ These commands are the expected human-facing porcelain.
 
 ```sh
 firebreak login
-firebreak publish ./external/agent-orchestrator
+firebreak publish ./community/agent-orchestrator
 ```
 
 Current implemented author-debugging slice:
 
 ```sh
-firebreak build ./external/agent-orchestrator --version 0.1.0
+firebreak build ./community/agent-orchestrator --version 0.1.0
 ```
 
 For Git-backed local package roots, `firebreak build <path>` can now derive repository URL, commit, and a local development version automatically when those flags are omitted.

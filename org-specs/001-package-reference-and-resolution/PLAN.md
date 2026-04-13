@@ -38,7 +38,7 @@ The desired package-reference direction is now clear:
 ### Slice 4: discovery and migration UX
 
 - define suggestion behavior for forbidden bare names
-- document first-party packages under the reserved `firebreak/*` namespace
+- document the reserved `community/*` namespace and the transition path toward maintainer-owned namespaces
 - ensure docs teach canonical references, not temporary shortcuts
 
 ## Validation approach

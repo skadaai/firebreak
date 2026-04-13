@@ -123,15 +123,14 @@ describe("openRegistryStateStore", () => {
       channel: "stable",
       status: "published",
       sourceDigest: `sha256:${"a".repeat(64)}`,
+      sourceBundleDigest: `sha256:${"b".repeat(64)}`,
       missingSystems: [],
       failureReasons: [],
       launch: {
         type: "nix-package",
         description: "Example Firebreak VM",
-        flakeRef: "github:skadaai/firebreak?dir=products/runner",
         packageName: "firebreak-example",
       },
-      sourceSnapshotPath: null,
     })
 
     expect(store.getBuildRecord("community/example", "0.1.0", "x86_64-linux")).toEqual(buildRecord)
@@ -181,15 +180,14 @@ describe("openRegistryStateStore", () => {
       channel: "stable",
       status: "published",
       sourceDigest: preparedPublicationV1.sourceRecord.sourceDigest,
+      sourceBundleDigest: `sha256:${"1".repeat(64)}`,
       missingSystems: [],
       failureReasons: [],
       launch: {
         type: "nix-package",
         description: "Example Firebreak VM",
-        flakeRef: "path:/tmp/community-example-v1",
         packageName: "firebreak-example",
       },
-      sourceSnapshotPath: "/tmp/community-example-v1",
     })
     store.upsertReleaseRecord({
       package: "community/example",
@@ -197,15 +195,14 @@ describe("openRegistryStateStore", () => {
       channel: "stable",
       status: "published",
       sourceDigest: preparedPublicationV2.sourceRecord.sourceDigest,
+      sourceBundleDigest: `sha256:${"2".repeat(64)}`,
       missingSystems: [],
       failureReasons: [],
       launch: {
         type: "nix-package",
         description: "Example Firebreak VM",
-        flakeRef: "path:/tmp/community-example-v2",
         packageName: "firebreak-example",
       },
-      sourceSnapshotPath: "/tmp/community-example-v2",
       deprecation: {
         replacementReference: "example/example",
         reason: "official maintainer package is now available",
@@ -218,8 +215,10 @@ describe("openRegistryStateStore", () => {
       package: "community/example",
       version: "0.2.0",
       description: "Example Firebreak VM",
-      flakeRef: "path:/tmp/community-example-v2",
+      flakeRef: expect.stringContaining("source-bundle.tar.gz"),
       packageName: "firebreak-example",
+      sourceBundlePath: expect.stringContaining("source-bundle.tar.gz"),
+      sourceBundleDigest: `sha256:${"2".repeat(64)}`,
       deprecation: {
         replacementReference: "example/example",
         reason: "official maintainer package is now available",
@@ -230,8 +229,10 @@ describe("openRegistryStateStore", () => {
       package: "community/example",
       version: "0.1.0",
       description: "Example Firebreak VM",
-      flakeRef: "path:/tmp/community-example-v1",
+      flakeRef: expect.stringContaining("source-bundle.tar.gz"),
       packageName: "firebreak-example",
+      sourceBundlePath: expect.stringContaining("source-bundle.tar.gz"),
+      sourceBundleDigest: `sha256:${"1".repeat(64)}`,
       deprecation: null,
     }])
     expect(store.inspectPackage("community/example")).toMatchObject({
@@ -247,6 +248,10 @@ describe("openRegistryStateStore", () => {
         deprecation: {
           replacementReference: "example/example",
         },
+      },
+      resolvedLaunch: {
+        flakeRef: expect.stringContaining("source-bundle.tar.gz"),
+        sourceBundlePath: expect.stringContaining("source-bundle.tar.gz"),
       },
     })
   })

@@ -6,7 +6,7 @@ import {
   expectStringArray,
 } from "./assertions.js"
 import {
-  normalizeLaunchRecord,
+  normalizePublishedLaunchRecord,
   normalizeDigest,
 } from "./publication-records.js"
 import {
@@ -83,10 +83,12 @@ export const validateReleaseRecord = (value) => {
     channel: expectEnum(value.channel, "releaseRecord.channel", ["stable", "preview"]),
     status: expectEnum(value.status, "releaseRecord.status", ["published", "rejected"]),
     sourceDigest: value.sourceDigest ? normalizeDigest(value.sourceDigest, "releaseRecord.sourceDigest") : null,
+    sourceBundleDigest: value.sourceBundleDigest
+      ? normalizeDigest(value.sourceBundleDigest, "releaseRecord.sourceBundleDigest")
+      : null,
     missingSystems: expectStringArray(value.missingSystems || [], "releaseRecord.missingSystems"),
     failureReasons: expectStringArray(value.failureReasons || [], "releaseRecord.failureReasons"),
-    launch: value.launch ? normalizeLaunchRecord(value.launch, "releaseRecord.launch") : null,
-    sourceSnapshotPath: expectOptionalString(value.sourceSnapshotPath, "releaseRecord.sourceSnapshotPath"),
+    launch: value.launch ? normalizePublishedLaunchRecord(value.launch, "releaseRecord.launch") : null,
     deprecation: value.deprecation ? normalizeDeprecationRecord(value.deprecation, "releaseRecord.deprecation") : null,
   }
 }

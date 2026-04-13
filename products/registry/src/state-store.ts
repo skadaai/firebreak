@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync } from "node:fs"
 import path from "node:path"
 
 import { Database } from "bun:sqlite"
+import { getVersionSourceBundlePath } from "../../../platform/contracts/lib/registry-state-layout.js"
 import { parsePackageReference } from "../../../platform/contracts/lib/package-refs.js"
 
 import {
@@ -15,6 +16,7 @@ import {
   validateSourceRecord,
 } from "../../../platform/contracts/lib/publication-records.js"
 import type { PublicationPreparation } from "./publication-preparation"
+import { buildSourceBundleFileFlakeRef } from "./source-bundle"
 
 export const resolveRegistryDatabasePath = (stateRoot: string): string => (
   path.join(path.resolve(stateRoot), "registry.sqlite")
@@ -224,6 +226,30 @@ const compareSemver = (leftValue: string, rightValue: string) => {
 }
 
 const sortVersionsDescending = (versions: string[]) => [...versions].sort(compareSemver).reverse()
+
+const buildResolvedLaunch = ({
+  stateRoot,
+  packageName,
+  version,
+  releaseRecord,
+}: {
+  stateRoot: string
+  packageName: string
+  version: string
+  releaseRecord: ReturnType<typeof validateReleaseRecord>
+}) => {
+  if (!releaseRecord.launch) {
+    return null
+  }
+
+  const sourceBundlePath = getVersionSourceBundlePath(stateRoot, packageName, version)
+
+  return {
+    ...releaseRecord.launch,
+    flakeRef: buildSourceBundleFileFlakeRef(sourceBundlePath),
+    sourceBundlePath,
+  }
+}
 
 export const readPreparedPublicationFile = (filePath: string): PublicationPreparation => (
   JSON.parse(readFileSync(filePath, "utf8")) as PublicationPreparation
@@ -574,14 +600,25 @@ export const openRegistryStateStore = (stateRoot: string) => {
       if (!reference) {
         return [...latestByPackage.entries()]
           .sort(([left], [right]) => left.localeCompare(right))
-          .map(([packageName, entry]) => ({
-            package: packageName,
-            version: entry.version,
-            description: entry.releaseRecord.launch?.description ?? "",
-            flakeRef: entry.releaseRecord.launch?.flakeRef ?? "",
-            packageName: entry.releaseRecord.launch?.packageName ?? "",
-            deprecation: entry.releaseRecord.deprecation,
-          }))
+          .map(([packageName, entry]) => {
+            const resolvedLaunch = buildResolvedLaunch({
+              stateRoot: path.resolve(stateRoot),
+              packageName,
+              version: entry.version,
+              releaseRecord: entry.releaseRecord,
+            })
+
+            return {
+              package: packageName,
+              version: entry.version,
+              description: resolvedLaunch?.description ?? "",
+              flakeRef: resolvedLaunch?.flakeRef ?? "",
+              packageName: resolvedLaunch?.packageName ?? "",
+              sourceBundlePath: resolvedLaunch?.sourceBundlePath ?? null,
+              sourceBundleDigest: entry.releaseRecord.sourceBundleDigest,
+              deprecation: entry.releaseRecord.deprecation,
+            }
+          })
       }
 
       const parsedReference = parsePackageReference(reference)
@@ -602,12 +639,21 @@ export const openRegistryStateStore = (stateRoot: string) => {
         return []
       }
 
+      const resolvedLaunch = buildResolvedLaunch({
+        stateRoot: path.resolve(stateRoot),
+        packageName,
+        version,
+        releaseRecord,
+      })
+
       return [{
         package: releaseRecord.package,
         version,
-        description: releaseRecord.launch.description,
-        flakeRef: releaseRecord.launch.flakeRef,
-        packageName: releaseRecord.launch.packageName,
+        description: resolvedLaunch?.description ?? "",
+        flakeRef: resolvedLaunch?.flakeRef ?? "",
+        packageName: resolvedLaunch?.packageName ?? "",
+        sourceBundlePath: resolvedLaunch?.sourceBundlePath ?? null,
+        sourceBundleDigest: releaseRecord.sourceBundleDigest,
         deprecation: releaseRecord.deprecation,
       }]
     },
@@ -621,6 +667,7 @@ export const openRegistryStateStore = (stateRoot: string) => {
       }
 
       const effectiveVersion = parsedReference.version ?? versions[0]!
+      const releaseRecord = this.getReleaseRecord(packageName, effectiveVersion)
 
       return {
         package: packageName,
@@ -629,7 +676,13 @@ export const openRegistryStateStore = (stateRoot: string) => {
         packageVersionRecord: this.getPackageVersion(packageName, effectiveVersion),
         sourceRecord: this.getSourceRecord(packageName, effectiveVersion),
         publicationRecord: this.getPublicationRecord(packageName, effectiveVersion),
-        releaseRecord: this.getReleaseRecord(packageName, effectiveVersion),
+        releaseRecord,
+        resolvedLaunch: releaseRecord ? buildResolvedLaunch({
+          stateRoot: path.resolve(stateRoot),
+          packageName,
+          version: effectiveVersion,
+          releaseRecord,
+        }) : null,
         buildRecords: listBuildRecordsByVersionStatement.all(packageName, effectiveVersion)
           .map((row) => validatePackageBuildRecord(JSON.parse(row.record_json))),
         validationRecords: listValidationRecordsByVersionStatement.all(packageName, effectiveVersion)

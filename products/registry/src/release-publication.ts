@@ -1,11 +1,8 @@
-import { copyFileSync, mkdirSync, rmSync } from "node:fs"
-import path from "node:path"
-
 import { validatePackageBuildRecord, validateReleaseRecord } from "../../../platform/contracts/lib/build-records.js"
 import { normalizeDigest } from "../../../platform/contracts/lib/publication-records.js"
-import { getVersionSourceSnapshotRoot } from "../../../platform/contracts/lib/registry-state-layout.js"
 import type { PublicationPreparation } from "./publication-preparation"
 import { openRegistryStateStore } from "./state-store"
+import { storeUploadedSourceBundle, writeStateSourceBundle } from "./source-bundle"
 
 type LocalBuildResult = {
   package: string
@@ -59,28 +56,6 @@ export const validateLocalBuildResult = (value: unknown): LocalBuildResult => {
   }
 }
 
-const stageSourceSnapshot = (
-  stateRoot: string,
-  preparedPublication: PublicationPreparation,
-): string => {
-  const snapshotRoot = getVersionSourceSnapshotRoot(
-    path.resolve(stateRoot),
-    preparedPublication.packageVersionRecord.package,
-    preparedPublication.packageVersionRecord.version,
-  )
-
-  rmSync(snapshotRoot, { recursive: true, force: true })
-
-  for (const relativeFile of preparedPublication.sourceClosure.files) {
-    const sourcePath = path.join(preparedPublication.sourceRecord.packageRoot, relativeFile)
-    const targetPath = path.join(snapshotRoot, relativeFile)
-    mkdirSync(path.dirname(targetPath), { recursive: true })
-    copyFileSync(sourcePath, targetPath)
-  }
-
-  return snapshotRoot
-}
-
 const createBuildRecord = (
   preparedPublication: PublicationPreparation,
   buildResult: LocalBuildResult,
@@ -107,11 +82,15 @@ const createBuildRecord = (
   })
 }
 
-const createReleaseRecord = (
-  preparedPublication: PublicationPreparation,
-  buildRecord: ReturnType<typeof validatePackageBuildRecord>,
-  sourceSnapshotPath: string,
-) => {
+const createReleaseRecord = ({
+  preparedPublication,
+  buildRecord,
+  sourceBundleDigest,
+}: {
+  preparedPublication: PublicationPreparation
+  buildRecord: ReturnType<typeof validatePackageBuildRecord>
+  sourceBundleDigest: string
+}) => {
   const missingSystems = preparedPublication.publicationCandidate.systems.filter(
     (system) => system !== buildRecord.targetSystem,
   )
@@ -122,6 +101,7 @@ const createReleaseRecord = (
     channel: preparedPublication.publicationCandidate.channel,
     status: missingSystems.length === 0 ? "published" : "rejected",
     sourceDigest: preparedPublication.sourceRecord.sourceDigest,
+    sourceBundleDigest,
     missingSystems,
     failureReasons: missingSystems.length === 0
       ? []
@@ -130,28 +110,31 @@ const createReleaseRecord = (
       ? {
           type: preparedPublication.packageVersionRecord.launch.type,
           description: preparedPublication.packageVersionRecord.launch.description,
-          flakeRef: `path:${sourceSnapshotPath}`,
           packageName: preparedPublication.packageVersionRecord.launch.packageName,
         }
       : null,
-    sourceSnapshotPath,
   })
 }
 
-export const publishLocalRelease = ({
+const persistRelease = ({
   stateRoot,
   preparedPublication,
   buildResult,
+  sourceBundleDigest,
 }: {
   stateRoot: string
   preparedPublication: PublicationPreparation
   buildResult: LocalBuildResult
+  sourceBundleDigest: string
 }) => {
   const store = openRegistryStateStore(stateRoot)
   try {
     const buildRecord = createBuildRecord(preparedPublication, buildResult)
-    const sourceSnapshotPath = stageSourceSnapshot(stateRoot, preparedPublication)
-    const releaseRecord = createReleaseRecord(preparedPublication, buildRecord, sourceSnapshotPath)
+    const releaseRecord = createReleaseRecord({
+      preparedPublication,
+      buildRecord,
+      sourceBundleDigest,
+    })
 
     store.upsertBuildRecord(buildRecord)
     store.upsertReleaseRecord(releaseRecord)
@@ -162,10 +145,58 @@ export const publishLocalRelease = ({
       version: releaseRecord.version,
       status: releaseRecord.status,
       targetSystem: buildRecord.targetSystem,
-      sourceSnapshotPath,
+      sourceBundleDigest,
       missingSystems: releaseRecord.missingSystems,
     }
   } finally {
     store.close()
   }
+}
+
+export const publishLocalRelease = async ({
+  stateRoot,
+  preparedPublication,
+  buildResult,
+}: {
+  stateRoot: string
+  preparedPublication: PublicationPreparation
+  buildResult: LocalBuildResult
+}) => {
+  const { sourceBundleDigest } = await writeStateSourceBundle({
+    stateRoot,
+    preparedPublication,
+  })
+
+  return persistRelease({
+    stateRoot,
+    preparedPublication,
+    buildResult,
+    sourceBundleDigest,
+  })
+}
+
+export const publishUploadedLocalRelease = async ({
+  stateRoot,
+  preparedPublication,
+  buildResult,
+  sourceBundle,
+}: {
+  stateRoot: string
+  preparedPublication: PublicationPreparation
+  buildResult: LocalBuildResult
+  sourceBundle: Blob | ArrayBuffer | Uint8Array
+}) => {
+  const { sourceBundleDigest } = await storeUploadedSourceBundle({
+    stateRoot,
+    packageName: expectNonEmptyString(preparedPublication.packageVersionRecord.package, "prepared publication package"),
+    version: expectNonEmptyString(preparedPublication.packageVersionRecord.version, "prepared publication version"),
+    bundle: sourceBundle,
+  })
+
+  return persistRelease({
+    stateRoot,
+    preparedPublication,
+    buildResult,
+    sourceBundleDigest,
+  })
 }

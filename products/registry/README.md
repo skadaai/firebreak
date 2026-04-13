@@ -19,6 +19,7 @@ Current commands:
 - `firebreak-registry record-build <build-record.json>`
 - `firebreak-registry record-validation <validation-record.json>`
 - `firebreak-registry record-release <release-record.json>`
+- `firebreak-registry bundle-publication-source <prepared-publication.json> <output.tar.gz>`
 - `firebreak-registry publish-local-release <prepared-publication.json> <build-result.json>`
 - `firebreak-registry catalog-releases [scope/name|scope/name@version]`
 - `firebreak-registry versions <scope/name>`
@@ -42,11 +43,21 @@ Current scope of the rebuilt slice:
 - health and metadata routes
 - strict package-root publication preparation
 - SQLite-backed persistence for prepared publications, build records, validation records, and release records
+- source-bundle publication as `source-bundle.tar.gz` per released version
 - local release synthesis from prepared publication plus local builder output
 - release catalog, version listing, and inspect queries over the SQLite registry state
+- hosted HTTP catalog, inspect, version, source-bundle, and publication endpoints
 - deterministic source-closure resolution and digest generation
 - explicit CLI command parsing
 - Bun-native tests
+
+Release resolution model:
+
+- published releases do not store machine-local `path:` launch refs
+- the registry stores the declared source closure as a tarball
+- catalog and inspect responses resolve that tarball into a flake ref at query time
+- local CLI reads resolve to `tarball+file://...`
+- hosted HTTP reads resolve to `tarball+https://...`
 
 Old registry publication and file-state plumbing were intentionally removed instead of being carried forward.
 

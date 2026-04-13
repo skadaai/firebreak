@@ -1,3 +1,4 @@
+import path from "node:path"
 import { readFileSync } from "node:fs"
 
 import {
@@ -16,6 +17,7 @@ import {
   resolveRegistryDatabasePath,
   submitPreparedPublication,
 } from "./state-store"
+import { writePreparedPublicationSourceBundle } from "./source-bundle"
 
 type RegistryIo = {
   stdout: (line: string) => void
@@ -59,6 +61,11 @@ type RegistryCommand =
       buildResultPath: string
     }
   | {
+      kind: "bundle-publication-source"
+      publicationPath: string
+      outputPath: string
+    }
+  | {
       kind: "catalog-releases"
       reference: string | null
     }
@@ -81,6 +88,7 @@ const usage = [
   "  firebreak-registry record-build <build-record.json>",
   "  firebreak-registry record-validation <validation-record.json>",
   "  firebreak-registry record-release <release-record.json>",
+  "  firebreak-registry bundle-publication-source <prepared-publication.json> <output.tar.gz>",
   "  firebreak-registry publish-local-release <prepared-publication.json> <build-result.json>",
   "  firebreak-registry catalog-releases [scope/name|scope/name@version]",
   "  firebreak-registry versions <scope/name>",
@@ -276,6 +284,17 @@ export const parseRegistryCommand = (argv: readonly string[]): RegistryCommand =
         buildResultPath: rest[1]!,
       }
     }
+    case "bundle-publication-source": {
+      if (rest.length !== 2) {
+        throw new Error("bundle-publication-source requires a prepared-publication JSON path and an output tar.gz path")
+      }
+
+      return {
+        kind: "bundle-publication-source",
+        publicationPath: rest[0]!,
+        outputPath: rest[1]!,
+      }
+    }
     case "catalog-releases": {
       if (rest.length > 1) {
         throw new Error(usage)
@@ -415,11 +434,19 @@ export const runRegistryCli = async (
     }
 
     if (command.kind === "publish-local-release") {
-      io.stdout(JSON.stringify(publishLocalRelease({
+      io.stdout(JSON.stringify(await publishLocalRelease({
         stateRoot: config.stateRoot,
         preparedPublication: readPreparedPublicationFile(command.publicationPath),
         buildResult: validateLocalBuildResult(readJsonFile(command.buildResultPath)),
       }), null, 2))
+      return 0
+    }
+
+    if (command.kind === "bundle-publication-source") {
+      const preparedPublication = readPreparedPublicationFile(command.publicationPath)
+      const outputPath = path.resolve(command.outputPath)
+      const result = await writePreparedPublicationSourceBundle(preparedPublication, outputPath)
+      io.stdout(JSON.stringify(result, null, 2))
       return 0
     }
 

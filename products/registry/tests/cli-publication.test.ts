@@ -100,6 +100,18 @@ describe("parseRegistryCommand", () => {
     })
   })
 
+  test("parses bundle-publication-source commands", () => {
+    expect(parseRegistryCommand([
+      "bundle-publication-source",
+      "/tmp/prepared.json",
+      "/tmp/source-bundle.tar.gz",
+    ])).toEqual({
+      kind: "bundle-publication-source",
+      publicationPath: "/tmp/prepared.json",
+      outputPath: "/tmp/source-bundle.tar.gz",
+    })
+  })
+
   test("parses versions commands", () => {
     expect(parseRegistryCommand([
       "versions",
@@ -289,6 +301,7 @@ describe("runRegistryCli", () => {
       version: "0.1.0",
       status: "published",
       targetSystem: "x86_64-linux",
+      sourceBundleDigest: expect.stringMatching(/^sha256:[a-f0-9]{64}$/),
     })
   })
 

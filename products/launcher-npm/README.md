@@ -32,16 +32,19 @@ Current `build` behavior:
 
 Current `publish` behavior:
 
-- persists publication metadata into the local registry state root
+- submits publication metadata either to `FIREBREAK_REGISTRY_URL` or to the local `FIREBREAK_REGISTRY_STATE_ROOT`
 - performs the same local build path as `firebreak build`
-- snapshots the declared source closure into the registry state root
-- records a local release when the declared system matrix is satisfied
+- packs the declared source closure into a registry source bundle
+- publishes a release when the declared system matrix is satisfied
 - currently supports Linux hosts only and only for the current host system
 
 Current registry-backed read behavior:
 
-- `firebreak versions <scope/name>` reads published versions from the registry state root
+- `firebreak versions <scope/name>` reads published versions from `FIREBREAK_REGISTRY_URL` or `FIREBREAK_REGISTRY_STATE_ROOT`
 - `firebreak inspect <scope/name|scope/name@version>` inspects persisted package, publication, and release metadata
-- `firebreak run scope/name` resolves released packages from the registry state root instead of scraping the old file layout
+- `firebreak run scope/name` resolves released packages from registry catalog queries instead of scraping the old file layout
+- published package runs resolve to registry-backed flake tarballs rather than local source snapshots
 
-If `FIREBREAK_REGISTRY_STATE_ROOT` points at a registry state root with released packages, the launcher merges those released package refs into the public workload catalog without requiring a separate runtime path.
+If `FIREBREAK_REGISTRY_URL` points at a running registry service, the launcher consumes published package metadata and source bundles over HTTP.
+
+If `FIREBREAK_REGISTRY_STATE_ROOT` points at a registry state root with released packages, the launcher can also resolve those packages directly for local development without needing a separate service process.

@@ -25,6 +25,16 @@ export const normalizeLaunchRecord = (value, label) => {
   }
 }
 
+export const normalizePublishedLaunchRecord = (value, label) => {
+  expectPlainObject(value, label)
+
+  return {
+    type: expectEnum(value.type, `${label}.type`, ["nix-package"]),
+    description: expectNonEmptyString(value.description, `${label}.description`),
+    packageName: expectNonEmptyString(value.packageName, `${label}.packageName`),
+  }
+}
+
 export const normalizeDigest = (value, label) => {
   const normalizedValue = expectNonEmptyString(value, label)
   if (!/^sha256:[a-f0-9]{64}$/u.test(normalizedValue)) {

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { existsSync, mkdtempSync, mkdirSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
+import { getVersionSourceBundlePath } from "../../../platform/contracts/lib/registry-state-layout.js"
 
 import { preparePublication } from "../src/publication-preparation"
 import { publishLocalRelease, validateLocalBuildResult } from "../src/release-publication"
@@ -42,7 +43,7 @@ const makePackageRoot = () => {
 }
 
 describe("publishLocalRelease", () => {
-  test("stages a source snapshot and publishes a local release for a complete single-system build", () => {
+  test("stores a source bundle and publishes a local release for a complete single-system build", async () => {
     const packageRoot = makePackageRoot()
     const stateRoot = mkdtempSync(path.join(tmpdir(), "firebreak-registry-release-state-"))
     const preparedPublication = preparePublication({
@@ -54,7 +55,7 @@ describe("publishLocalRelease", () => {
       hostSystems: ["x86_64-linux"],
     })
 
-    const result = publishLocalRelease({
+    const result = await publishLocalRelease({
       stateRoot,
       preparedPublication,
       buildResult: validateLocalBuildResult({
@@ -74,11 +75,10 @@ describe("publishLocalRelease", () => {
       version: "0.1.0",
       status: "published",
       targetSystem: "x86_64-linux",
-      sourceSnapshotPath: result.sourceSnapshotPath,
+      sourceBundleDigest: result.sourceBundleDigest,
       missingSystems: [],
     })
-    expect(existsSync(path.join(result.sourceSnapshotPath, "firebreak.package.json"))).toBe(true)
-    expect(existsSync(path.join(result.sourceSnapshotPath, "tests", "smoke.nix"))).toBe(true)
+    expect(existsSync(getVersionSourceBundlePath(stateRoot, "community/example", "0.1.0"))).toBe(true)
 
     const store = openRegistryStateStore(stateRoot)
     expect(store.getBuildRecord("community/example", "0.1.0", "x86_64-linux")).toMatchObject({
@@ -87,14 +87,15 @@ describe("publishLocalRelease", () => {
     })
     expect(store.getReleaseRecord("community/example", "0.1.0")).toMatchObject({
       status: "published",
+      sourceBundleDigest: result.sourceBundleDigest,
       launch: {
-        flakeRef: `path:${result.sourceSnapshotPath}`,
+        packageName: "firebreak-example",
       },
     })
     store.close()
   })
 
-  test("rejects the release when declared systems are missing", () => {
+  test("rejects the release when declared systems are missing", async () => {
     const packageRoot = makePackageRoot()
     const stateRoot = mkdtempSync(path.join(tmpdir(), "firebreak-registry-release-state-"))
     const preparedPublication = preparePublication({
@@ -106,7 +107,7 @@ describe("publishLocalRelease", () => {
       hostSystems: ["x86_64-linux"],
     })
 
-    const result = publishLocalRelease({
+    const result = await publishLocalRelease({
       stateRoot,
       preparedPublication,
       buildResult: validateLocalBuildResult({

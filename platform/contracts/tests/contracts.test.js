@@ -164,15 +164,14 @@ test("validates build and release records", () => {
     channel: "stable",
     status: "published",
     sourceDigest: digestA,
+    sourceBundleDigest: digestB,
     missingSystems: [],
     failureReasons: [],
     launch: {
       type: "nix-package",
       description: "Codex local Firebreak VM",
-      flakeRef: "github:skadaai/firebreak?dir=products/runner",
       packageName: "firebreak-codex",
     },
-    sourceSnapshotPath: "/state/packages/firebreak/codex/versions/1.2.3/source-snapshot",
     deprecation: {
       replacementReference: "openai/codex",
       reason: "official maintainer package is now available",
@@ -182,6 +181,7 @@ test("validates build and release records", () => {
 
   assert.equal(releaseRecord.status, "published")
   assert.equal(releaseRecord.launch.packageName, "firebreak-codex")
+  assert.equal(releaseRecord.sourceBundleDigest, digestB)
   assert.equal(releaseRecord.deprecation.replacementReference, "openai/codex")
 })
 

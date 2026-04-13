@@ -3,13 +3,18 @@ const assert = require("node:assert/strict")
 const fs = require("node:fs")
 const os = require("node:os")
 const path = require("node:path")
-const { spawnSync } = require("node:child_process")
+const net = require("node:net")
+const { once } = require("node:events")
+const { spawn, spawnSync } = require("node:child_process")
 
 const launcherRoot = path.resolve(__dirname, "..")
 const runnerRoot = path.resolve(launcherRoot, "..", "runner")
+const registryRoot = path.resolve(launcherRoot, "..", "registry")
 const launcherBin = path.join(launcherRoot, "bin", "firebreak.js")
+const registryMain = path.join(registryRoot, "src", "main.ts")
 
 const makeTempRoot = () => fs.mkdtempSync(path.join(os.tmpdir(), "firebreak-launcher-test-"))
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
 const runLauncher = ({
   args,
@@ -176,6 +181,68 @@ exit 1
   )
 
   return { binDir, logPath }
+}
+
+const allocatePort = async () => {
+  const server = net.createServer()
+  server.listen(0, "127.0.0.1")
+  await once(server, "listening")
+  const address = server.address()
+  server.close()
+  await once(server, "close")
+  if (!address || typeof address === "string") {
+    throw new Error("unable to allocate a test port")
+  }
+
+  return address.port
+}
+
+const startRegistryServer = async ({ stateRoot, port }) => {
+  const child = spawn("bun", ["run", registryMain, "serve"], {
+    cwd: registryRoot,
+    env: {
+      ...process.env,
+      FIREBREAK_REGISTRY_STATE_ROOT: stateRoot,
+      FIREBREAK_REGISTRY_HOST: "127.0.0.1",
+      FIREBREAK_REGISTRY_PORT: String(port),
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  })
+
+  let stdout = ""
+  let stderr = ""
+
+  const ready = new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      reject(new Error(`registry did not start in time\nstdout:\n${stdout}\nstderr:\n${stderr}`))
+    }, 10000)
+
+    const onChunk = (chunk) => {
+      stdout += chunk.toString()
+      if (stdout.includes("firebreak-registry listening on http://")) {
+        clearTimeout(timeout)
+        resolve()
+      }
+    }
+
+    child.stdout.on("data", onChunk)
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk.toString()
+    })
+    child.on("exit", (code) => {
+      clearTimeout(timeout)
+      reject(new Error(`registry exited early with code ${code}\nstdout:\n${stdout}\nstderr:\n${stderr}`))
+    })
+  })
+
+  await ready
+
+  return {
+    stop: async () => {
+      child.kill("SIGTERM")
+      await once(child, "exit")
+    },
+  }
 }
 
 test("rejects unsupported Linux architectures clearly", () => {
@@ -352,8 +419,7 @@ test("publishes a package root through the rebuilt registry and builder products
   assert.equal(output.status, "published")
   assert.equal(output.targetSystem, "x86_64-linux")
   assert.deepEqual(output.missingSystems, [])
-  assert.equal(fs.existsSync(path.join(output.sourceSnapshotPath, "firebreak.package.json")), true)
-  assert.equal(fs.existsSync(path.join(output.sourceSnapshotPath, "tests", "smoke.nix")), true)
+  assert.match(output.sourceBundleDigest, /^sha256:[a-f0-9]{64}$/)
 })
 
 test("reads versions and inspect data from the registry-backed launcher commands and resolves run through the published release", () => {
@@ -417,5 +483,75 @@ test("reads versions and inspect data from the registry-backed launcher commands
 
   assert.equal(runResult.status, 0)
   const nixLog = fs.readFileSync(fakeNix.logPath, "utf8")
-  assert.match(nixLog, /run path:.*source-snapshot#firebreak-example/)
+  assert.match(nixLog, /run tarball\+file:.*source-bundle\.tar\.gz#firebreak-example/)
+})
+
+test("publishes and resolves packages through FIREBREAK_REGISTRY_URL", async () => {
+  const tmpRoot = makeTempRoot()
+  const packageRoot = createBuildablePackageRoot(tmpRoot)
+  const fakeNix = makeFakeBuildNixDir(tmpRoot)
+  const stateRoot = path.join(tmpRoot, "registry-state")
+  const port = await allocatePort()
+  const registry = await startRegistryServer({ stateRoot, port })
+  const registryUrl = `http://127.0.0.1:${port}`
+
+  try {
+    const publishResult = runLauncher({
+      args: [
+        "publish",
+        packageRoot,
+        "--version",
+        "0.1.0",
+        "--repository-url",
+        "https://github.com/firebreak/example",
+        "--commit",
+        "abc123def456",
+        "--system",
+        "x86_64-linux",
+      ],
+      env: {
+        FIREBREAK_REGISTRY_URL: registryUrl,
+      },
+      pathEntries: [fakeNix.binDir, process.env.PATH],
+    })
+
+    assert.equal(publishResult.status, 0)
+    assert.match(publishResult.stderr, /packing publication source/)
+
+    const versionsResult = runLauncher({
+      args: ["versions", "firebreak/example"],
+      env: {
+        FIREBREAK_REGISTRY_URL: registryUrl,
+      },
+      pathEntries: [fakeNix.binDir, process.env.PATH],
+    })
+
+    assert.equal(versionsResult.status, 0)
+    assert.match(versionsResult.stdout, /0\.1\.0/)
+
+    const inspectResult = runLauncher({
+      args: ["inspect", "firebreak/example"],
+      env: {
+        FIREBREAK_REGISTRY_URL: registryUrl,
+      },
+      pathEntries: [fakeNix.binDir, process.env.PATH],
+    })
+
+    assert.equal(inspectResult.status, 0)
+    assert.match(inspectResult.stdout, new RegExp(`flake: tarball\\+${escapeRegex(registryUrl)}`))
+
+    const runResult = runLauncher({
+      args: ["run", "firebreak/example"],
+      env: {
+        FIREBREAK_REGISTRY_URL: registryUrl,
+      },
+      pathEntries: [fakeNix.binDir, process.env.PATH],
+    })
+
+    assert.equal(runResult.status, 0)
+    const nixLog = fs.readFileSync(fakeNix.logPath, "utf8")
+    assert.match(nixLog, new RegExp(`run tarball\\+${escapeRegex(registryUrl)}.*/source-bundle\\.tar\\.gz#firebreak-example`))
+  } finally {
+    await registry.stop()
+  }
 })

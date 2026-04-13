@@ -23,6 +23,10 @@ export const getVersionSourceSnapshotRoot = (stateRoot, packageName, version) =>
   path.join(getVersionRoot(stateRoot, packageName, version), "source-snapshot")
 )
 
+export const getVersionSourceBundlePath = (stateRoot, packageName, version) => (
+  path.join(getVersionRoot(stateRoot, packageName, version), "source-bundle.tar.gz")
+)
+
 export const getVersionBuildPath = (stateRoot, packageName, version, targetSystem) => (
   path.join(getVersionRoot(stateRoot, packageName, version), "builds", `${targetSystem}.json`)
 )

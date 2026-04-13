@@ -229,6 +229,39 @@ const parsePackageReference = (reference) => {
   }
 }
 
+const normalizeRegistryUrl = (rawUrl) => {
+  if (!rawUrl) {
+    return ""
+  }
+
+  try {
+    return new URL(rawUrl).toString().replace(/\/$/u, "")
+  } catch {
+    fail(`invalid FIREBREAK_REGISTRY_URL: ${rawUrl}`)
+  }
+}
+
+const resolveRegistryReadAccess = (commandName) => {
+  const registryUrl = normalizeRegistryUrl(process.env.FIREBREAK_REGISTRY_URL || "")
+  const registryStateRoot = process.env.FIREBREAK_REGISTRY_STATE_ROOT || ""
+
+  if (registryUrl) {
+    return {
+      kind: "url",
+      registryUrl,
+    }
+  }
+
+  if (registryStateRoot) {
+    return {
+      kind: "state-root",
+      registryStateRoot,
+    }
+  }
+
+  fail(`firebreak ${commandName} requires FIREBREAK_REGISTRY_URL or FIREBREAK_REGISTRY_STATE_ROOT`)
+}
+
 const runRegistryCommand = ({ monorepoRoot, registryBin, registryStateRoot, commandArgs }) => {
   const result = spawnSync(process.execPath, [registryBin, ...commandArgs], {
     cwd: monorepoRoot,
@@ -250,18 +283,107 @@ const runRegistryCommand = ({ monorepoRoot, registryBin, registryStateRoot, comm
   return JSON.parse(result.stdout)
 }
 
-const createRegistryWorkloadRegistry = (localRoot, stateRoot, requestedReference) => {
-  if (!pathExists(stateRoot)) {
-    fail(`FIREBREAK_REGISTRY_STATE_ROOT does not exist: ${stateRoot}`)
+const fetchRegistryJson = async ({ url, init, failureMessage }) => {
+  let response
+
+  try {
+    response = await fetch(url, init)
+  } catch (error) {
+    fail(`${failureMessage}: ${error.message}`)
   }
 
+  const bodyText = await response.text()
+  if (!response.ok) {
+    fail(bodyText.trim() || failureMessage)
+  }
+
+  try {
+    return JSON.parse(bodyText)
+  } catch (error) {
+    fail(`${failureMessage}: ${error.message}`)
+  }
+}
+
+const postRegistryJson = async ({ url, body, failureMessage }) => (
+  fetchRegistryJson({
+    url,
+    init: {
+      method: "POST",
+      headers: typeof body === "string" ? { "content-type": "application/json" } : undefined,
+      body,
+    },
+    failureMessage,
+  })
+)
+
+const runRegistryRead = async ({ localRoot, access, requestedReference, commandName, commandArgs }) => {
   const monorepoRoot = resolveMonorepoRoot(localRoot)
-  const registryBin = resolveProductBin(monorepoRoot, MONOREPO_REGISTRY_BIN_PATH, "registry product")
+
+  if (access.kind === "state-root") {
+    if (!pathExists(access.registryStateRoot)) {
+      fail(`FIREBREAK_REGISTRY_STATE_ROOT does not exist: ${access.registryStateRoot}`)
+    }
+
+    const registryBin = resolveProductBin(monorepoRoot, MONOREPO_REGISTRY_BIN_PATH, "registry product")
+    return runRegistryCommand({
+      monorepoRoot,
+      registryBin,
+      registryStateRoot: access.registryStateRoot,
+      commandArgs,
+    })
+  }
+
+  if (commandName === "catalog-releases") {
+    const endpoint = new URL("/v1/catalog/releases", access.registryUrl)
+    if (requestedReference) {
+      endpoint.searchParams.set("reference", requestedReference)
+    }
+    return fetchRegistryJson({
+      url: endpoint,
+      failureMessage: "registry catalog query failed",
+    })
+  }
+
+  if (commandName === "versions") {
+    const parsedReference = parsePackageReference(requestedReference)
+    if (!parsedReference) {
+      fail(`invalid Firebreak package reference: ${requestedReference}`)
+    }
+
+    return fetchRegistryJson({
+      url: new URL(`/v1/packages/${encodeURIComponent(parsedReference.package.split("/")[0])}/${encodeURIComponent(parsedReference.package.split("/")[1])}/versions`, access.registryUrl),
+      failureMessage: "registry versions query failed",
+    })
+  }
+
+  if (commandName === "inspect") {
+    const parsedReference = parsePackageReference(requestedReference)
+    if (!parsedReference) {
+      fail(`invalid Firebreak package reference: ${requestedReference}`)
+    }
+
+    const [scope, name] = parsedReference.package.split("/")
+    const endpoint = new URL(`/v1/packages/${encodeURIComponent(scope)}/${encodeURIComponent(name)}`, access.registryUrl)
+    if (parsedReference.version) {
+      endpoint.searchParams.set("version", parsedReference.version)
+    }
+
+    return fetchRegistryJson({
+      url: endpoint,
+      failureMessage: "registry inspect query failed",
+    })
+  }
+
+  fail(`unsupported registry read command: ${commandName}`)
+}
+
+const createRegistryWorkloadRegistry = async (localRoot, access, requestedReference) => {
   const parsedRequestedReference = requestedReference ? parsePackageReference(requestedReference) : null
-  const entries = runRegistryCommand({
-    monorepoRoot,
-    registryBin,
-    registryStateRoot: stateRoot,
+  const entries = await runRegistryRead({
+    localRoot,
+    access,
+    requestedReference,
+    commandName: "catalog-releases",
     commandArgs: [
       "catalog-releases",
       ...(parsedRequestedReference ? [requestedReference] : []),
@@ -290,10 +412,10 @@ const createRegistryWorkloadRegistry = (localRoot, stateRoot, requestedReference
     }
 
     return {
-    name: parsedRequestedReference?.version ? `${entry.package}@${entry.version}` : entry.package,
-    description: entry.description,
-    flakeRef: entry.flakeRef,
-    packageName: entry.packageName,
+      name: parsedRequestedReference?.version ? `${entry.package}@${entry.version}` : entry.package,
+      description: entry.description,
+      flakeRef: entry.flakeRef,
+      packageName: entry.packageName,
     }
   }))
 }
@@ -484,6 +606,19 @@ const runBuildStep = ({ prefix, label, command, commandArgs, cwd, env }) => {
   })
 }
 
+const runAsyncStep = async ({ prefix, label, action }) => {
+  process.stderr.write(`${prefix}: ${label}...\n`)
+  const startMs = Date.now()
+
+  try {
+    const result = await action()
+    process.stderr.write(`${prefix}: completed ${label} in ${formatBuildElapsed(startMs)}\n`)
+    return result
+  } catch (error) {
+    throw new Error(error.message || `${label} failed`)
+  }
+}
+
 const parsePackageActionCommand = (argv, actionName) => {
   const mutableArgs = [...argv]
   const packageRoot = mutableArgs.shift()
@@ -610,12 +745,14 @@ const runPublicPublish = async () => {
   const monorepoRoot = resolveMonorepoRoot(localRoot)
   const registryBin = resolveProductBin(monorepoRoot, MONOREPO_REGISTRY_BIN_PATH, "registry product")
   const builderBin = resolveProductBin(monorepoRoot, MONOREPO_BUILDER_BIN_PATH, "builder product")
+  const registryAccess = resolveRegistryReadAccess("publish")
   const publishCommand = parsePackageActionCommand(args.slice(1), "publish")
   const hostSystem = resolveCurrentHostSystem()
   const firebreakInputRef = maybeResolveFirebreakInputRef(monorepoRoot, publishCommand.packageRoot)
   const workingRoot = fs.mkdtempSync(path.join(os.tmpdir(), "firebreak-publish-"))
   const preparedPublicationPath = path.join(workingRoot, "prepared-publication.json")
   const buildResultPath = path.join(workingRoot, "build-result.json")
+  const sourceBundlePath = path.join(workingRoot, "source-bundle.tar.gz")
 
   const prepareResult = await runBuildStep({
     prefix: "firebreak publish",
@@ -644,26 +781,49 @@ const runPublicPublish = async () => {
 
   fs.writeFileSync(preparedPublicationPath, prepareResult.stdout)
 
-  await runBuildStep({
-    prefix: "firebreak publish",
-    label: "submitting publication",
-    command: process.execPath,
-    commandArgs: [
-      registryBin,
-      "submit-publication",
-      preparedPublicationPath,
-      "--author",
-      LOCAL_PUBLISH_AUTHOR,
-      "--author-key-id",
-      LOCAL_PUBLISH_KEY_ID,
-      "--author-signature",
-      LOCAL_PUBLISH_SIGNATURE,
-    ],
-    cwd: monorepoRoot,
-    env: process.env,
-  }).catch((error) => {
-    fail(error.message || "publication submission failed")
-  })
+  if (registryAccess.kind === "state-root") {
+    await runBuildStep({
+      prefix: "firebreak publish",
+      label: "submitting publication",
+      command: process.execPath,
+      commandArgs: [
+        registryBin,
+        "submit-publication",
+        preparedPublicationPath,
+        "--author",
+        LOCAL_PUBLISH_AUTHOR,
+        "--author-key-id",
+        LOCAL_PUBLISH_KEY_ID,
+        "--author-signature",
+        LOCAL_PUBLISH_SIGNATURE,
+      ],
+      cwd: monorepoRoot,
+      env: {
+        ...process.env,
+        FIREBREAK_REGISTRY_STATE_ROOT: registryAccess.registryStateRoot,
+      },
+    }).catch((error) => {
+      fail(error.message || "publication submission failed")
+    })
+  } else {
+    const preparedPublication = JSON.parse(prepareResult.stdout)
+    await runAsyncStep({
+      prefix: "firebreak publish",
+      label: "submitting publication",
+      action: () => postRegistryJson({
+        url: new URL("/v1/publications", registryAccess.registryUrl),
+        body: JSON.stringify({
+          preparedPublication,
+          author: LOCAL_PUBLISH_AUTHOR,
+          authorKeyId: LOCAL_PUBLISH_KEY_ID,
+          authorSignature: LOCAL_PUBLISH_SIGNATURE,
+        }),
+        failureMessage: "publication submission failed",
+      }),
+    }).catch((error) => {
+      fail(error.message || "publication submission failed")
+    })
+  }
 
   const buildResult = await runBuildStep({
     prefix: "firebreak publish",
@@ -685,23 +845,66 @@ const runPublicPublish = async () => {
 
   fs.writeFileSync(buildResultPath, buildResult.stdout)
 
-  const publishResult = await runBuildStep({
-    prefix: "firebreak publish",
-    label: "publishing local release",
-    command: process.execPath,
-    commandArgs: [
-      registryBin,
-      "publish-local-release",
-      preparedPublicationPath,
-      buildResultPath,
-    ],
-    cwd: monorepoRoot,
-    env: process.env,
-  }).catch((error) => {
-    fail(error.message || "release publication failed")
-  })
+  let publishPayload
 
-  const publishPayload = JSON.parse(publishResult.stdout)
+  if (registryAccess.kind === "state-root") {
+    const publishResult = await runBuildStep({
+      prefix: "firebreak publish",
+      label: "publishing local release",
+      command: process.execPath,
+      commandArgs: [
+        registryBin,
+        "publish-local-release",
+        preparedPublicationPath,
+        buildResultPath,
+      ],
+      cwd: monorepoRoot,
+      env: {
+        ...process.env,
+        FIREBREAK_REGISTRY_STATE_ROOT: registryAccess.registryStateRoot,
+      },
+    }).catch((error) => {
+      fail(error.message || "release publication failed")
+    })
+
+    publishPayload = JSON.parse(publishResult.stdout)
+  } else {
+    await runBuildStep({
+      prefix: "firebreak publish",
+      label: "packing publication source",
+      command: process.execPath,
+      commandArgs: [
+        registryBin,
+        "bundle-publication-source",
+        preparedPublicationPath,
+        sourceBundlePath,
+      ],
+      cwd: monorepoRoot,
+      env: process.env,
+    }).catch((error) => {
+      fail(error.message || "source bundle creation failed")
+    })
+
+    publishPayload = await runAsyncStep({
+      prefix: "firebreak publish",
+      label: "publishing local release",
+      action: async () => {
+        const form = new FormData()
+        form.set("preparedPublication", fs.readFileSync(preparedPublicationPath, "utf8"))
+        form.set("buildResult", fs.readFileSync(buildResultPath, "utf8"))
+        form.set("sourceBundle", new Blob([fs.readFileSync(sourceBundlePath)]), "source-bundle.tar.gz")
+
+        return postRegistryJson({
+          url: new URL("/v1/releases/local", registryAccess.registryUrl),
+          body: form,
+          failureMessage: "release publication failed",
+        })
+      },
+    }).catch((error) => {
+      fail(error.message || "release publication failed")
+    })
+  }
+
   if (publishPayload.status !== "published") {
     const missingSystems = Array.isArray(publishPayload.missingSystems)
       ? publishPayload.missingSystems.join(", ")
@@ -710,11 +913,11 @@ const runPublicPublish = async () => {
   }
 
   if (publishCommand.jsonOutput) {
-    process.stdout.write(publishResult.stdout)
+    process.stdout.write(`${JSON.stringify(publishPayload, null, 2)}\n`)
     return
   }
 
-  process.stdout.write(publishResult.stdout)
+  process.stdout.write(`${JSON.stringify(publishPayload, null, 2)}\n`)
 }
 
 const parseJsonOutputFlag = (argv, commandName) => {
@@ -741,19 +944,14 @@ const parseJsonOutputFlag = (argv, commandName) => {
   }
 }
 
-const runRegistryReadCommand = ({ commandName, commandArgs, jsonOutput, renderText }) => {
-  const registryStateRoot = process.env.FIREBREAK_REGISTRY_STATE_ROOT || ""
-  if (!registryStateRoot) {
-    fail(`firebreak ${commandName} requires FIREBREAK_REGISTRY_STATE_ROOT`)
-  }
-
+const runRegistryReadCommand = async ({ commandName, requestedReference, commandArgs, jsonOutput, renderText }) => {
+  const access = resolveRegistryReadAccess(commandName)
   const localRoot = resolveLocalRoot()
-  const monorepoRoot = resolveMonorepoRoot(localRoot)
-  const registryBin = resolveProductBin(monorepoRoot, MONOREPO_REGISTRY_BIN_PATH, "registry product")
-  const payload = runRegistryCommand({
-    monorepoRoot,
-    registryBin,
-    registryStateRoot,
+  const payload = await runRegistryRead({
+    localRoot,
+    access,
+    requestedReference,
+    commandName,
     commandArgs,
   })
 
@@ -765,10 +963,11 @@ const runRegistryReadCommand = ({ commandName, commandArgs, jsonOutput, renderTe
   process.stdout.write(renderText(payload))
 }
 
-const runVersionsCommand = () => {
+const runVersionsCommand = async () => {
   const { reference, jsonOutput } = parseJsonOutputFlag(args.slice(1), "versions")
-  runRegistryReadCommand({
+  await runRegistryReadCommand({
     commandName: "versions",
+    requestedReference: reference,
     commandArgs: ["versions", reference],
     jsonOutput,
     renderText: (payload) => {
@@ -782,18 +981,20 @@ const runVersionsCommand = () => {
   })
 }
 
-const runInspectCommand = () => {
+const runInspectCommand = async () => {
   const { reference, jsonOutput } = parseJsonOutputFlag(args.slice(1), "inspect")
-  runRegistryReadCommand({
+  await runRegistryReadCommand({
     commandName: "inspect",
+    requestedReference: reference,
     commandArgs: ["inspect", reference],
     jsonOutput,
     renderText: (payload) => {
       const release = payload.releaseRecord || {}
       const version = payload.version || "unknown"
       const description = payload.packageVersionRecord?.description || payload.releaseRecord?.launch?.description || ""
-      const launchFlakeRef = release.launch?.flakeRef || "unavailable"
-      const launchPackageName = release.launch?.packageName || "unavailable"
+      const resolvedLaunch = payload.resolvedLaunch || {}
+      const launchFlakeRef = resolvedLaunch.flakeRef || "unavailable"
+      const launchPackageName = resolvedLaunch.packageName || release.launch?.packageName || "unavailable"
       return [
         `${payload.package}@${version}`,
         description ? `${description}` : "",
@@ -1064,14 +1265,16 @@ const runFirebreak = async () => {
   const flakeRef = needsNix ? resolveFlakeRef(localRoot) : ""
   const firebreakLibexecDir = resolveLibexecDir(localRoot)
   const requestedRunTarget = topLevelCommand === "run" ? (args[1] || "") : ""
-  const registryStateRoot = process.env.FIREBREAK_REGISTRY_STATE_ROOT || ""
-  if (parsePackageReference(requestedRunTarget) && !registryStateRoot && !process.env.FIREBREAK_WORKLOAD_REGISTRY) {
-    fail("registry-backed package references require FIREBREAK_REGISTRY_STATE_ROOT or FIREBREAK_WORKLOAD_REGISTRY")
+  const registryAccess = parsePackageReference(requestedRunTarget)
+    ? resolveRegistryReadAccess("run")
+    : null
+  if (parsePackageReference(requestedRunTarget) && !registryAccess && !process.env.FIREBREAK_WORKLOAD_REGISTRY) {
+    fail("registry-backed package references require FIREBREAK_REGISTRY_URL, FIREBREAK_REGISTRY_STATE_ROOT, or FIREBREAK_WORKLOAD_REGISTRY")
   }
 
   const localWorkloadRegistry = localRoot ? createLocalWorkloadRegistry(resolvePublicWorkloadManifest(localRoot), resolveFlakeRef(localRoot)) : ""
-  const registryWorkloadRegistry = registryStateRoot
-    ? createRegistryWorkloadRegistry(localRoot, registryStateRoot, requestedRunTarget)
+  const registryWorkloadRegistry = registryAccess
+    ? await createRegistryWorkloadRegistry(localRoot, registryAccess, requestedRunTarget)
     : ""
   const effectiveWorkloadRegistry = process.env.FIREBREAK_WORKLOAD_REGISTRY
     || mergeWorkloadRegistries([localWorkloadRegistry, registryWorkloadRegistry])
@@ -1145,12 +1348,20 @@ if (topLevelCommand === "publish") {
   return
 }
 if (topLevelCommand === "versions") {
-  runVersionsCommand()
-  process.exit(0)
+  runVersionsCommand().then(() => {
+    process.exit(0)
+  }).catch((error) => {
+    fail(`unexpected versions error: ${error.message}`)
+  })
+  return
 }
 if (topLevelCommand === "inspect") {
-  runInspectCommand()
-  process.exit(0)
+  runInspectCommand().then(() => {
+    process.exit(0)
+  }).catch((error) => {
+    fail(`unexpected inspect error: ${error.message}`)
+  })
+  return
 }
 runFirebreak().catch((error) => {
   fail(`unexpected launcher error: ${error.message}`)

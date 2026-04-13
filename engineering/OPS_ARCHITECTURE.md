@@ -19,6 +19,7 @@ The intended split is:
 - `products/builder`: stateless internal API and/or worker control plane
 - `Neon/Postgres`: metadata backend
 - `Zitadel`: identity backend
+- `Infisical`: secrets backend
 - `Attic`: binary-cache service
 - `R2`: Attic blob storage
 
@@ -67,6 +68,7 @@ These are not Firebreak products:
 
 - Neon
 - Zitadel
+- Infisical
 - Attic
 - R2
 
@@ -103,6 +105,7 @@ Recommended shape:
 - one shared dev builder deployment
 - one shared Neon dev project or branch root
 - one shared dev Zitadel project or tenant
+- one shared dev Infisical project
 - one shared dev Attic deployment and dev cache namespace
 
 This is where:
@@ -123,6 +126,7 @@ Recommended shape:
 - optional ephemeral builder deployment or shared builder path
 - Neon branch per PR
 - shared dev Zitadel
+- shared dev Infisical
 - shared dev Attic unless isolation pressure proves otherwise
 
 Do not create per-PR auth stacks by default.
@@ -160,6 +164,7 @@ The simplest scalable path is:
 
 - managed metadata
 - managed identity
+- managed secrets
 - self-hosted or tightly owned cache
 - stateless Firebreak services
 
@@ -167,6 +172,7 @@ Concretely:
 
 - use Neon for metadata
 - use Zitadel Cloud first unless a hard requirement forces self-hosting
+- use Infisical for secrets from the beginning
 - use Attic backed by R2 for cache distribution
 
 This keeps the Firebreak-owned state small:
@@ -207,6 +213,30 @@ Firebreak should own:
 - authorization mapping into package operations
 - machine identities for builder and other privileged service-to-service actions
 
+### Secrets
+
+Infisical should own:
+
+- environment-scoped secret storage
+- project and environment boundaries for hosted Firebreak secrets
+- machine identities for CI and deployed services
+- secret version history
+- secret access policy and audit surfaces
+
+Firebreak should own:
+
+- secret names and service-level contract
+- the default project and folder layout used by Firebreak services
+- which services require which secrets
+- how rotated secrets are consumed at runtime
+
+The default operating model should be:
+
+- one Firebreak platform project
+- `dev`, `staging`, and `prod` environments
+- preview work reusing `dev` by default
+- stable folders such as `/shared`, `/registry`, `/builder`, `/attic`, and `/signing`
+
 ### Binary artifacts
 
 Attic and R2 should own:
@@ -227,14 +257,16 @@ DevOps should plan for:
 
 - public TLS ingress for registry
 - internal-only builder ingress or no ingress at all if job-driven
-- outbound egress from registry to Zitadel and Neon
-- outbound egress from builder to Neon, Attic, R2, Git remotes, and Nix caches
+- outbound egress from registry to Zitadel, Neon, and Infisical
+- outbound egress from builder to Neon, Infisical, Attic, R2, Git remotes, and Nix caches
 
 Keep the builder off the public path unless a narrow endpoint genuinely requires exposure.
 
 ## Secrets and signing
 
 Secrets must be managed outside the repository.
+
+The chosen secrets backend is `Infisical`.
 
 The hosted system will need:
 
@@ -245,6 +277,12 @@ The hosted system will need:
 - Firebreak signing material
 
 Signing keys should be treated as platform secrets, not as developer-local routine assets.
+
+Firebreak services should still consume secrets through env vars or mounted files, not by linking directly to an Infisical SDK.
+
+Use env vars by default.
+
+Use mounted files for multiline key material such as PEM-encoded signing keys.
 
 ## Migrations and rollout
 
@@ -297,6 +335,7 @@ The recommended preview strategy is:
 - stateless app deploy per PR
 - Neon branch per PR
 - shared dev Zitadel
+- shared dev Infisical
 - shared dev Attic unless strong isolation is needed
 
 That is the simplest model that still supports meaningful preview validation.
@@ -315,6 +354,7 @@ These are the minimum infrastructure requirements to plan around:
 - builder private execution path
 - Neon environments and branch strategy
 - Zitadel projects or tenants for dev and prod
+- Infisical projects and environment layout for dev, staging, and prod
 - Attic deployments and cache-namespace strategy
 - R2 buckets and access policy
 - secret storage and rotation
@@ -326,6 +366,7 @@ These are the minimum infrastructure requirements to plan around:
 
 - one metadata backend
 - one identity backend
+- one secrets backend
 - one cache backend
 - one preview metadata strategy
 - one local offline mode
@@ -340,5 +381,6 @@ Avoid:
 ## Related documents
 
 - [ARCHITECTURE.md](./ARCHITECTURE.md)
+- [SECRETS.md](./SECRETS.md)
 - [CLI.md](./CLI.md)
 - [../org-specs/006-operations-and-service-topology/SPEC.md](../org-specs/006-operations-and-service-topology/SPEC.md)

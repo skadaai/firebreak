@@ -49,6 +49,7 @@ Start with:
 - [`platform/contracts/README.md`](../platform/contracts/README.md)
 - [`engineering/CLI.md`](./CLI.md)
 - [`engineering/OPS_ARCHITECTURE.md`](./OPS_ARCHITECTURE.md)
+- [`engineering/SECRETS.md`](./SECRETS.md)
 - [`products/runner/engineering/ARCHITECTURE.md`](../products/runner/engineering/ARCHITECTURE.md)
 - [`engineering/TERMINOLOGY.md`](./TERMINOLOGY.md)
 
@@ -70,6 +71,7 @@ Firebreak has now chosen a concrete registry and builder stack for the first pub
 - `Attic` is the public binary-cache service.
 - `R2` is the blob-store backing for Attic.
 - `Neon/Postgres` is the metadata store for package, publication, build, validation, and release records.
+- `Infisical` is the secrets-management backend.
 - `Elysia + Effect` is the intended TypeScript control-plane stack for the registry and builder services.
 
 These are implementation commitments, not user-facing products.

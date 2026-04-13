@@ -1,6 +1,6 @@
 ---
 status: active
-last_updated: 2026-04-12
+last_updated: 2026-04-13
 ---
 
 # 006 Operations And Service Topology Status
@@ -14,6 +14,7 @@ Design definition.
 - Firebreak should keep registry and builder services stateless where practical.
 - Neon/Postgres is the metadata direction.
 - Zitadel is the identity direction.
+- Infisical is the secrets-management direction.
 - Attic backed by R2 is the binary-cache direction.
 - local offline development should remain distinct from hosted integration workflows.
 - preview environments should avoid per-PR full infrastructure duplication.
@@ -34,3 +35,4 @@ Design definition.
 ## History
 
 - 2026-04-12: Created this cross-product spec to define the intended DevOps model before hosted registry and builder infrastructure grows ad hoc.
+- 2026-04-13: Locked the secrets-management direction to Infisical and documented the env/file delivery contract plus machine-identity expectations.

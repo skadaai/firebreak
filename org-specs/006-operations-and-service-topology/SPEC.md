@@ -1,6 +1,6 @@
 ---
 status: draft
-last_updated: 2026-04-12
+last_updated: 2026-04-13
 ---
 
 # 006 Operations And Service Topology
@@ -14,6 +14,7 @@ Firebreak now has a clearer product direction for:
 - Attic-backed artifact distribution
 - Neon-backed metadata
 - Zitadel-backed identity
+- Infisical-backed secrets management
 
 Those choices are good, but they also create a real operational system.
 
@@ -29,7 +30,7 @@ Firebreak needs one simple, scalable operations model.
 
 ## Goals
 
-- define the intended production topology for registry, builder, Attic, Neon, and Zitadel
+- define the intended production topology for registry, builder, Attic, Neon, Zitadel, and Infisical
 - keep the number of Firebreak-owned stateful services intentionally small
 - define local, shared-integration, preview, staging, and production environment modes
 - keep the application control plane stateless where practical
@@ -55,6 +56,7 @@ Firebreak should treat its operational system as two classes of components:
 2. infrastructure dependencies
    - Neon/Postgres for metadata
    - Zitadel for identity
+   - Infisical for secrets management
    - Attic + R2 for binary cache distribution
 
 The application team should own the stateless services and their schemas, not a growing pile of self-hosted stateful infrastructure.
@@ -67,6 +69,7 @@ The intended production topology should be:
 - `builder` as a stateless API and/or worker deployment behind internal networking
 - `Neon/Postgres` as the authoritative metadata store
 - `Zitadel` as the authentication and identity provider
+- `Infisical` as the secrets-management service
 - `Attic` as the public binary-cache service
 - `R2` as Attic blob storage
 
@@ -95,6 +98,7 @@ This is the first hosted end-to-end test environment for developers.
 It should:
 
 - use a shared dev Zitadel project or tenant
+- use a shared dev Infisical project
 - use a shared Neon development project or branch
 - use a shared development Attic cache
 - support login, publish, inspect, search, and release-path integration work
@@ -108,6 +112,7 @@ It should:
 - create short-lived stateless service deployments
 - use Neon branches or equivalent ephemeral metadata environments
 - reuse shared development auth rather than creating per-PR auth stacks
+- reuse shared development secrets management rather than creating per-PR secret backends
 - avoid creating per-PR full cache infrastructure unless a concrete requirement forces it
 
 ### Staging mode
@@ -148,6 +153,16 @@ Firebreak should keep its backend commitments explicit.
 - registry services should validate Zitadel-issued tokens
 - builder services should use machine credentials rather than end-user credentials for privileged work
 
+### Secrets
+
+- Infisical is the secrets-management backend
+- Firebreak services should consume secrets through environment variables or mounted files only
+- Firebreak product code should not link itself to an Infisical SDK as a hard runtime dependency
+- machine identities should be used for service and CI access to secrets
+- audit logs and secret version history are required hosted capabilities
+- the default hosted layout should use one Firebreak platform project with `dev`, `staging`, and `prod` environments
+- preview environments should reuse the `dev` secrets environment by default rather than creating per-PR secret backends
+
 ### Binary cache
 
 - Attic is the only intended public binary-cache service for v1
@@ -161,6 +176,7 @@ The operations plan shall provide:
 - TLS-terminated ingress for the public registry API
 - internal networking or restricted ingress for builder services
 - outbound connectivity from registry to Zitadel and Neon
+- outbound connectivity from registry and builder to Infisical
 - outbound connectivity from builder to Neon, Attic, R2, Git remotes, and Nix substituters
 - secrets management for database credentials, auth client credentials, machine credentials, and signing keys
 - schema migration automation for metadata changes
@@ -175,6 +191,7 @@ Firebreak should keep the operational system small on purpose.
 
 - Do not add a generic auth-provider abstraction for v1.
 - Do not add a generic database-provider abstraction for v1.
+- Do not add a generic secrets-provider abstraction for v1.
 - Do not add a generic cache-provider abstraction for v1.
 - Do not create per-PR full auth stacks.
 - Do not require full hosted-service bring-up for routine local development.
@@ -185,12 +202,17 @@ Firebreak should keep the operational system small on purpose.
 - Firebreak shall operate its application control plane primarily as stateless services.
 - Firebreak shall treat Neon/Postgres as the authoritative metadata backend.
 - Firebreak shall treat Zitadel as the identity backend.
+- Firebreak shall treat Infisical as the secrets-management backend.
 - Firebreak shall treat Attic backed by R2 as the public binary-cache path for v1.
 - Firebreak shall separate local offline development from hosted integration workflows.
 - Firebreak shall support a shared integration environment for full end-to-end hosted workflows.
 - Firebreak shall support preview environments using ephemeral or branched metadata rather than full per-PR infrastructure duplication.
 - Firebreak shall keep builder services off the normal public ingress path.
 - Firebreak shall keep secrets, signing material, and machine credentials outside the application repository.
+- Firebreak shall keep Firebreak product code decoupled from direct vendor-specific secret SDK usage by consuming secrets through environment variables or mounted files.
+- Firebreak shall use machine identities rather than end-user tokens for service and CI access to Infisical.
+- Firebreak shall require audit visibility and versioned secret changes in the hosted secrets system.
+- Firebreak shall default to one Firebreak platform project with `dev`, `staging`, and `prod` Infisical environments unless a stricter isolation requirement is introduced.
 - Firebreak shall automate metadata schema migrations as part of service rollout.
 - Firebreak shall provide observability and backup requirements for hosted environments.
 - Firebreak shall not require self-hosting every dependency in order to launch the first public ecosystem iteration.

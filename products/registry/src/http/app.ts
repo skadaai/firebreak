@@ -3,13 +3,13 @@ import { Elysia, t } from "elysia"
 import type { RegistryConfig } from "../config"
 import { createRegistryAuthProvider, requireAuthenticatedSubject } from "../auth"
 import { findPublishableNamespaces, requireNamespacePublishAuthorization } from "../authorization"
-import { publishUploadedLocalRelease, validateLocalBuildResult } from "../release-publication"
 import { registryServiceInfo } from "../service-info"
 import {
   openRegistryStateStore,
   submitPreparedPublication,
 } from "../state-store"
 import { buildSourceBundleHttpFlakeRef, buildSourceBundleUrlPath } from "../source-bundle"
+import { publishTrustedBuildFromSourceBundle } from "../trusted-build"
 
 const buildHealthPayload = (config: RegistryConfig) => ({
   status: "ok",
@@ -225,7 +225,7 @@ export const createRegistryApp = (config: RegistryConfig) => {
             return badRequest(message)
           }
         })
-        .post("/releases/local", async ({ request }) => {
+        .post("/releases/trusted-build", async ({ request }) => {
           if (authProvider.mode === "none") {
             return badRequest("registry auth is not configured")
           }
@@ -239,14 +239,14 @@ export const createRegistryApp = (config: RegistryConfig) => {
 
           const formData = await request.formData()
           const preparedPublicationField = formData.get("preparedPublication")
-          const buildResultField = formData.get("buildResult")
+          const targetSystemField = formData.get("targetSystem")
           const sourceBundle = formData.get("sourceBundle")
 
           if (typeof preparedPublicationField !== "string") {
             return badRequest("preparedPublication must be a JSON string form field")
           }
-          if (typeof buildResultField !== "string") {
-            return badRequest("buildResult must be a JSON string form field")
+          if (typeof targetSystemField !== "string" || targetSystemField.length === 0) {
+            return badRequest("targetSystem must be a non-empty string form field")
           }
           if (!(sourceBundle instanceof File)) {
             return badRequest("sourceBundle must be an uploaded file")
@@ -259,12 +259,11 @@ export const createRegistryApp = (config: RegistryConfig) => {
               packageName: preparedPublication.packageVersionRecord.package,
               namespaceRecord: withStore(config, (store) => store.getNamespaceRecord(preparedPublication.packageVersionRecord.package.split("/")[0]!)),
             })
-            const buildResult = validateLocalBuildResult(JSON.parse(buildResultField))
-            const result = await publishUploadedLocalRelease({
-              stateRoot: config.stateRoot,
+            const result = await publishTrustedBuildFromSourceBundle({
+              config,
               preparedPublication,
-              buildResult,
               sourceBundle,
+              targetSystem: targetSystemField,
             })
 
             return result

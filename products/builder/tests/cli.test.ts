@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 
 import { parseBuilderCommand, runBuilderCli } from "../src/cli"
+import { writeSourceBundleFixture } from "../src/source-bundle-build"
 
 const makePreparedPublicationFile = () => {
   const root = mkdtempSync(path.join(tmpdir(), "firebreak-builder-cli-"))
@@ -100,6 +101,22 @@ exit 1
   return binDir
 }
 
+const makeSourceBundleArchive = () => {
+  const root = mkdtempSync(path.join(tmpdir(), "firebreak-builder-cli-source-bundle-"))
+  const archivePath = path.join(root, "source-bundle.tar.gz")
+
+  writeSourceBundleFixture({
+    archivePath,
+    files: {
+      "firebreak.nix": "{ }\n",
+      "firebreak.package.json": `${JSON.stringify({ package: "firebreak/example" }, null, 2)}\n`,
+      "nested/flake.nix": "{ }\n",
+    },
+  })
+
+  return archivePath
+}
+
 describe("parseBuilderCommand", () => {
   test("parses plan-build commands", () => {
     expect(parseBuilderCommand([
@@ -128,6 +145,24 @@ describe("parseBuilderCommand", () => {
     ])).toEqual({
       kind: "build-local",
       publicationPath: "/tmp/prepared-publication.json",
+      targetSystem: "x86_64-linux",
+      firebreakInputRef: "path:/tmp/firebreak",
+    })
+  })
+
+  test("parses build-source-bundle commands", () => {
+    expect(parseBuilderCommand([
+      "build-source-bundle",
+      "/tmp/prepared-publication.json",
+      "/tmp/source-bundle.tar.gz",
+      "--target-system",
+      "x86_64-linux",
+      "--firebreak-input-ref",
+      "path:/tmp/firebreak",
+    ])).toEqual({
+      kind: "build-source-bundle",
+      publicationPath: "/tmp/prepared-publication.json",
+      sourceBundlePath: "/tmp/source-bundle.tar.gz",
       targetSystem: "x86_64-linux",
       firebreakInputRef: "path:/tmp/firebreak",
     })
@@ -181,6 +216,47 @@ describe("runBuilderCli", () => {
       "firebreak-builder: nix: finished building /nix/store/example.drv",
       "firebreak-builder: collecting output metadata",
       "firebreak-builder: completed local Nix build for x86_64-linux",
+    ])
+    expect(JSON.parse(stdout[0]!)).toEqual({
+      package: "firebreak/example",
+      version: "0.1.0",
+      targetSystem: "x86_64-linux",
+      outputPaths: ["/nix/store/firebreak-example"],
+      outputDigests: [`sha256:${"abab".repeat(16)}`],
+      sourceDigest: `sha256:${"a".repeat(64)}`,
+      cache: "attic",
+    })
+  })
+
+  test("emits build-source-bundle output as JSON", async () => {
+    const stdout: string[] = []
+    const stderr: string[] = []
+    const publicationPath = makePreparedPublicationFile()
+    const sourceBundlePath = makeSourceBundleArchive()
+    const fakeNixDir = makeFakeNixDir()
+
+    const exitCode = await runBuilderCli([
+      "build-source-bundle",
+      publicationPath,
+      sourceBundlePath,
+      "--target-system",
+      "x86_64-linux",
+    ], {
+      stdout: (line) => stdout.push(line),
+      stderr: (line) => stderr.push(line),
+    }, {
+      ...process.env,
+      PATH: `${fakeNixDir}${path.delimiter}${process.env.PATH ?? ""}`,
+    })
+
+    expect(exitCode).toBe(0)
+    expect(stderr).toEqual([
+      "firebreak-builder: starting trusted source-bundle build for x86_64-linux",
+      "firebreak-builder: nix: building /nix/store/example.drv",
+      "firebreak-builder: nix: build progress done=0 expected=1 running=1 failed=0",
+      "firebreak-builder: nix: finished building /nix/store/example.drv",
+      "firebreak-builder: collecting output metadata",
+      "firebreak-builder: completed trusted source-bundle build for x86_64-linux",
     ])
     expect(JSON.parse(stdout[0]!)).toEqual({
       package: "firebreak/example",

@@ -198,11 +198,16 @@ const allocatePort = async () => {
   return address.port
 }
 
-const startRegistryServer = async ({ stateRoot, port }) => {
+const startRegistryServer = async ({ stateRoot, port, pathEntries = [] }) => {
+  const effectivePath = pathEntries.length > 0
+    ? pathEntries.join(path.delimiter)
+    : process.env.PATH
+
   const child = spawn("bun", ["run", registryMain, "serve"], {
     cwd: registryRoot,
     env: {
       ...process.env,
+      PATH: effectivePath,
       FIREBREAK_REGISTRY_STATE_ROOT: stateRoot,
       FIREBREAK_REGISTRY_HOST: "127.0.0.1",
       FIREBREAK_REGISTRY_PORT: String(port),
@@ -512,7 +517,11 @@ test("publishes and resolves packages through FIREBREAK_REGISTRY_URL", async () 
   const fakeNix = makeFakeBuildNixDir(tmpRoot)
   const stateRoot = path.join(tmpRoot, "registry-state")
   const port = await allocatePort()
-  const registry = await startRegistryServer({ stateRoot, port })
+  const registry = await startRegistryServer({
+    stateRoot,
+    port,
+    pathEntries: [fakeNix.binDir, process.env.PATH],
+  })
   const registryUrl = `http://127.0.0.1:${port}`
 
   try {
@@ -538,6 +547,8 @@ test("publishes and resolves packages through FIREBREAK_REGISTRY_URL", async () 
 
     assert.equal(publishResult.status, 0)
     assert.match(publishResult.stderr, /packing publication source/)
+    assert.match(publishResult.stderr, /requesting trusted release/)
+    assert.doesNotMatch(publishResult.stderr, /building package with Nix/)
 
     const versionsResult = runLauncher({
       args: ["versions", "firebreak/example"],

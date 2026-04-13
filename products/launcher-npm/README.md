@@ -34,8 +34,9 @@ Current `build` behavior:
 Current `publish` behavior:
 
 - submits publication metadata either to `FIREBREAK_REGISTRY_URL` or to the local `FIREBREAK_REGISTRY_STATE_ROOT`
-- performs the same local build path as `firebreak build`
+- performs the same local build path as `firebreak build` only when publishing to a local `FIREBREAK_REGISTRY_STATE_ROOT`
 - packs the declared source closure into a registry source bundle
+- requests a trusted server-side build when publishing through `FIREBREAK_REGISTRY_URL`
 - publishes a release when the declared system matrix is satisfied
 - requires `FIREBREAK_AUTH_TOKEN` for hosted writes through `FIREBREAK_REGISTRY_URL`
 - currently supports Linux hosts only and only for the current host system

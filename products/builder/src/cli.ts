@@ -2,6 +2,7 @@ import { builderServiceInfo } from "./service-info"
 import { createBuildPlan } from "./build-plan"
 import { buildPreparedPublication } from "./local-build"
 import { readPreparedPublication } from "./prepared-publication"
+import { buildPreparedPublicationFromSourceBundle } from "./source-bundle-build"
 
 type BuilderIo = {
   stdout: (line: string) => void
@@ -17,6 +18,13 @@ type BuilderCommand =
       firebreakInputRef: string | null
     }
   | {
+      kind: "build-source-bundle"
+      publicationPath: string
+      sourceBundlePath: string
+      targetSystem: string
+      firebreakInputRef: string | null
+    }
+  | {
       kind: "plan-build"
       releaseReference: string
       targetSystem: string
@@ -27,6 +35,7 @@ const usage = [
   "usage:",
   "  firebreak-builder doctor",
   "  firebreak-builder build-local <prepared-publication.json> --target-system <system> [--firebreak-input-ref <ref>]",
+  "  firebreak-builder build-source-bundle <prepared-publication.json> <source-bundle.tar.gz> --target-system <system> [--firebreak-input-ref <ref>]",
   "  firebreak-builder plan-build <scope/name@version> --target-system <system> --host-system <system>",
 ].join("\n")
 
@@ -114,6 +123,42 @@ export const parseBuilderCommand = (argv: readonly string[]): BuilderCommand => 
     }
   }
 
+  if (subcommand === "build-source-bundle") {
+    const mutableArgs = [...rest]
+    const publicationPath = mutableArgs.shift()
+    const sourceBundlePath = mutableArgs.shift()
+
+    if (!publicationPath || !sourceBundlePath) {
+      throw new Error("build-source-bundle requires a prepared-publication JSON path and a source bundle path")
+    }
+
+    const targetSystem = takeFlagValue(mutableArgs, "--target-system")
+    let firebreakInputRef = null
+
+    const inputFlagIndex = mutableArgs.indexOf("--firebreak-input-ref")
+    if (inputFlagIndex !== -1) {
+      const value = mutableArgs[inputFlagIndex + 1]
+      if (!value || value.startsWith("--")) {
+        throw new Error("--firebreak-input-ref requires a value")
+      }
+
+      firebreakInputRef = value
+      mutableArgs.splice(inputFlagIndex, 2)
+    }
+
+    if (mutableArgs.length > 0) {
+      throw new Error(usage)
+    }
+
+    return {
+      kind: "build-source-bundle",
+      publicationPath,
+      sourceBundlePath,
+      targetSystem,
+      firebreakInputRef,
+    }
+  }
+
   throw new Error(usage)
 }
 
@@ -142,6 +187,22 @@ export const runBuilderCli = async (
       io.stderr("firebreak-builder: collecting output metadata")
       io.stdout(JSON.stringify(result, null, 2))
       io.stderr(`firebreak-builder: completed local Nix build for ${command.targetSystem}`)
+      return 0
+    }
+
+    if (command.kind === "build-source-bundle") {
+      io.stderr(`firebreak-builder: starting trusted source-bundle build for ${command.targetSystem}`)
+      const result = await buildPreparedPublicationFromSourceBundle({
+        preparedPublication: readPreparedPublication(command.publicationPath),
+        sourceBundlePath: command.sourceBundlePath,
+        targetSystem: command.targetSystem,
+        env,
+        firebreakInputRef: command.firebreakInputRef ?? undefined,
+        onProgress: (message) => io.stderr(`firebreak-builder: ${message}`),
+      })
+      io.stderr("firebreak-builder: collecting output metadata")
+      io.stdout(JSON.stringify(result, null, 2))
+      io.stderr(`firebreak-builder: completed trusted source-bundle build for ${command.targetSystem}`)
       return 0
     }
 

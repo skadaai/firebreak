@@ -1,3 +1,7 @@
+import { existsSync } from "node:fs"
+import path from "node:path"
+import { fileURLToPath, pathToFileURL } from "node:url"
+
 import { Schema } from "effect"
 
 import { validateNamespaceRecord } from "./namespace-records"
@@ -16,6 +20,11 @@ const DevStaticTokenEntrySchema = Schema.Struct({
   subject: DevStaticTokenSubjectSchema,
 })
 
+const BuilderConfigSchema = Schema.Struct({
+  command: Schema.Array(Schema.String),
+  communityFirebreakInputRef: Schema.Union(Schema.String, Schema.Null),
+})
+
 const RegistryConfigSchema = Schema.Struct({
   host: Schema.String,
   port: Schema.Number,
@@ -29,12 +38,28 @@ const RegistryConfigSchema = Schema.Struct({
       tokens: Schema.Array(DevStaticTokenEntrySchema),
     }),
   ),
+  builder: BuilderConfigSchema,
   reservedNamespaces: Schema.Array(Schema.Unknown),
 })
 
 export type RegistryConfig = Omit<Schema.Schema.Type<typeof RegistryConfigSchema>, "reservedNamespaces"> & {
   auth: RegistryAuthConfig
+  builder: Schema.Schema.Type<typeof BuilderConfigSchema>
   reservedNamespaces: ReturnType<typeof validateNamespaceRecord>[]
+}
+
+const repositoryRoot = path.resolve(fileURLToPath(new URL("../../..", import.meta.url)))
+const builderEntrypointPath = path.join(repositoryRoot, "products", "builder", "src", "main.ts")
+const runnerRoot = path.join(repositoryRoot, "products", "runner")
+
+const resolveDefaultBuilderCommand = (): string[] => ["bun", "run", builderEntrypointPath]
+
+const resolveDefaultCommunityFirebreakInputRef = (): string | null => {
+  if (!existsSync(path.join(runnerRoot, "flake.nix"))) {
+    return null
+  }
+
+  return `git+${pathToFileURL(repositoryRoot).toString()}?dir=products/runner`
 }
 
 const parsePort = (rawPort: string): number => {
@@ -105,12 +130,31 @@ const loadReservedNamespaces = (env: Record<string, string | undefined>) => {
   return rawRecords.map((entry) => validateNamespaceRecord(entry))
 }
 
+const loadBuilderConfig = (env: Record<string, string | undefined>) => {
+  const rawCommand = parseJson<unknown[]>(
+    env.FIREBREAK_REGISTRY_BUILDER_COMMAND_JSON,
+    resolveDefaultBuilderCommand(),
+    "FIREBREAK_REGISTRY_BUILDER_COMMAND_JSON",
+  )
+  const command = Schema.decodeUnknownSync(Schema.Array(Schema.String))(rawCommand)
+  if (command.length === 0) {
+    throw new Error("FIREBREAK_REGISTRY_BUILDER_COMMAND_JSON must define at least one command segment")
+  }
+
+  return Schema.decodeUnknownSync(BuilderConfigSchema)({
+    command,
+    communityFirebreakInputRef: env.FIREBREAK_REGISTRY_COMMUNITY_FIREBREAK_INPUT_REF
+      ?? resolveDefaultCommunityFirebreakInputRef(),
+  })
+}
+
 export const loadRegistryConfig = (env: Record<string, string | undefined> = Bun.env): RegistryConfig => {
   const candidate = Schema.decodeUnknownSync(RegistryConfigSchema)({
     host: env.FIREBREAK_REGISTRY_HOST ?? "127.0.0.1",
     port: parsePort(env.FIREBREAK_REGISTRY_PORT ?? "3100"),
     stateRoot: env.FIREBREAK_REGISTRY_STATE_ROOT ?? "./var/registry",
     auth: loadAuthConfig(env),
+    builder: loadBuilderConfig(env),
     reservedNamespaces: loadReservedNamespaces(env),
   })
 
@@ -119,6 +163,7 @@ export const loadRegistryConfig = (env: Record<string, string | undefined> = Bun
     port: candidate.port,
     stateRoot: candidate.stateRoot,
     auth: loadAuthConfig(env),
+    builder: loadBuilderConfig(env),
     reservedNamespaces: candidate.reservedNamespaces.map((entry) => validateNamespaceRecord(entry)),
   }
 }

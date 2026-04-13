@@ -799,14 +799,12 @@ const runPublicPublish = async () => {
   const localRoot = resolveLocalRoot()
   const monorepoRoot = resolveMonorepoRoot(localRoot)
   const registryBin = resolveProductBin(monorepoRoot, MONOREPO_REGISTRY_BIN_PATH, "registry product")
-  const builderBin = resolveProductBin(monorepoRoot, MONOREPO_BUILDER_BIN_PATH, "builder product")
   const registryAccess = resolveRegistryReadAccess("publish")
   const publishCommand = parsePackageActionCommand(args.slice(1), "publish")
   const hostSystem = resolveCurrentHostSystem()
   const firebreakInputRef = maybeResolveFirebreakInputRef(monorepoRoot, publishCommand.packageRoot)
   const workingRoot = fs.mkdtempSync(path.join(os.tmpdir(), "firebreak-publish-"))
   const preparedPublicationPath = path.join(workingRoot, "prepared-publication.json")
-  const buildResultPath = path.join(workingRoot, "build-result.json")
   const sourceBundlePath = path.join(workingRoot, "source-bundle.tar.gz")
 
   const prepareResult = await runBuildStep({
@@ -881,29 +879,31 @@ const runPublicPublish = async () => {
     })
   }
 
-  const buildResult = await runBuildStep({
-    prefix: "firebreak publish",
-    label: "building package with Nix",
-    command: process.execPath,
-    commandArgs: [
-      builderBin,
-      "build-local",
-      preparedPublicationPath,
-      "--target-system",
-      publishCommand.targetSystem,
-      ...(firebreakInputRef ? ["--firebreak-input-ref", firebreakInputRef] : []),
-    ],
-    cwd: monorepoRoot,
-    env: process.env,
-  }).catch((error) => {
-    fail(error.message || "local build failed")
-  })
-
-  fs.writeFileSync(buildResultPath, buildResult.stdout)
-
   let publishPayload
 
   if (registryAccess.kind === "state-root") {
+    const builderBin = resolveProductBin(monorepoRoot, MONOREPO_BUILDER_BIN_PATH, "builder product")
+    const buildResultPath = path.join(workingRoot, "build-result.json")
+    const buildResult = await runBuildStep({
+      prefix: "firebreak publish",
+      label: "building package with Nix",
+      command: process.execPath,
+      commandArgs: [
+        builderBin,
+        "build-local",
+        preparedPublicationPath,
+        "--target-system",
+        publishCommand.targetSystem,
+        ...(firebreakInputRef ? ["--firebreak-input-ref", firebreakInputRef] : []),
+      ],
+      cwd: monorepoRoot,
+      env: process.env,
+    }).catch((error) => {
+      fail(error.message || "local build failed")
+    })
+
+    fs.writeFileSync(buildResultPath, buildResult.stdout)
+
     const publishResult = await runBuildStep({
       prefix: "firebreak publish",
       label: "publishing local release",
@@ -943,25 +943,25 @@ const runPublicPublish = async () => {
 
     publishPayload = await runAsyncStep({
       prefix: "firebreak publish",
-      label: "publishing local release",
+      label: "requesting trusted release",
       action: async () => {
         const form = new FormData()
         form.set("preparedPublication", fs.readFileSync(preparedPublicationPath, "utf8"))
-        form.set("buildResult", fs.readFileSync(buildResultPath, "utf8"))
+        form.set("targetSystem", publishCommand.targetSystem)
         form.set("sourceBundle", new Blob([fs.readFileSync(sourceBundlePath)]), "source-bundle.tar.gz")
 
         return postRegistryJson({
-          url: new URL("/v1/releases/local", registryAccess.registryUrl),
+          url: new URL("/v1/releases/trusted-build", registryAccess.registryUrl),
           body: form,
           headers: buildRegistryRequestHeaders({
             commandName: "publish",
             requireAuth: true,
           }),
-          failureMessage: "release publication failed",
+          failureMessage: "trusted release publication failed",
         })
       },
     }).catch((error) => {
-      fail(error.message || "release publication failed")
+      fail(error.message || "trusted release publication failed")
     })
   }
 

@@ -17,6 +17,7 @@ Firebreak is now organized as a multi-product monorepo.
   - namespace ownership records
   - public package publication intake
   - hosted auth boundary and namespace publication authorization
+  - trusted hosted build orchestration from submitted source bundles
   - source-closure capture and provenance records
   - source-bundle publication for released package versions
   - registry state inspection and listing

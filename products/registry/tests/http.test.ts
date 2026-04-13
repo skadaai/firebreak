@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs"
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 
@@ -7,6 +7,7 @@ import { preparePublication } from "../src/publication-preparation"
 import { publishLocalRelease, validateLocalBuildResult } from "../src/release-publication"
 import { createRegistryApp } from "../src/http/app"
 import { openRegistryStateStore, submitPreparedPublication } from "../src/state-store"
+import { writePreparedPublicationSourceBundle } from "../src/source-bundle"
 
 const AUTH_TOKEN = "firebreak-dev-token"
 const OUTSIDER_TOKEN = "outsider-dev-token"
@@ -44,6 +45,59 @@ const RESERVED_NAMESPACES = [{
   },
   reserved: true,
 }]
+
+const UNUSED_BUILDER_CONFIG = {
+  command: ["bun", "--version"],
+  communityFirebreakInputRef: null,
+}
+
+const makeFakeBuilderConfig = () => {
+  const root = mkdtempSync(path.join(tmpdir(), "firebreak-registry-http-builder-"))
+  const scriptPath = path.join(root, "fake-builder.js")
+  const callsPath = path.join(root, "calls.json")
+
+  writeFileSync(
+    scriptPath,
+    `#!/usr/bin/env node
+const fs = require("node:fs")
+const [subcommand, publicationPath, sourceBundlePath, ...rest] = process.argv.slice(2)
+if (subcommand !== "build-source-bundle") {
+  console.error("unexpected builder subcommand:", subcommand)
+  process.exit(1)
+}
+const targetSystemIndex = rest.indexOf("--target-system")
+if (targetSystemIndex === -1 || !rest[targetSystemIndex + 1]) {
+  console.error("missing --target-system")
+  process.exit(1)
+}
+const preparedPublication = JSON.parse(fs.readFileSync(publicationPath, "utf8"))
+fs.writeFileSync(${JSON.stringify(callsPath)}, JSON.stringify({
+  subcommand,
+  publicationPath,
+  sourceBundlePath,
+  args: rest,
+}, null, 2))
+process.stdout.write(JSON.stringify({
+  package: preparedPublication.packageVersionRecord.package,
+  version: preparedPublication.packageVersionRecord.version,
+  targetSystem: rest[targetSystemIndex + 1],
+  outputPaths: ["/nix/store/fake-firebreak-example"],
+  outputDigests: ["sha256:${"c".repeat(64)}"],
+  sourceDigest: preparedPublication.sourceRecord.sourceDigest,
+  cache: "attic",
+}) + "\\n")
+`,
+    { mode: 0o755 },
+  )
+
+  return {
+    builder: {
+      command: ["node", scriptPath],
+      communityFirebreakInputRef: "git+https://github.com/skadaai/firebreak?dir=products/runner",
+    },
+    callsPath,
+  }
+}
 
 const makePackageRoot = () => {
   const packageRoot = mkdtempSync(path.join(tmpdir(), "firebreak-registry-http-package-"))
@@ -122,6 +176,7 @@ const createPublishedApp = async () => {
     port: 3100,
     stateRoot,
     auth: AUTH_CONFIG,
+    builder: UNUSED_BUILDER_CONFIG,
     reservedNamespaces: RESERVED_NAMESPACES,
   })
 }
@@ -135,6 +190,7 @@ describe("createRegistryApp", () => {
       auth: {
         mode: "none",
       },
+      builder: UNUSED_BUILDER_CONFIG,
       reservedNamespaces: [],
     })
     const response = await app.handle(new Request("http://firebreak.local/health"))
@@ -160,6 +216,7 @@ describe("createRegistryApp", () => {
       auth: {
         mode: "none",
       },
+      builder: UNUSED_BUILDER_CONFIG,
       reservedNamespaces: [],
     })
     const response = await app.handle(new Request("http://firebreak.local/v1/meta"))
@@ -256,6 +313,7 @@ describe("createRegistryApp", () => {
       port: 3100,
       stateRoot,
       auth: AUTH_CONFIG,
+      builder: UNUSED_BUILDER_CONFIG,
       reservedNamespaces: [],
     })
 
@@ -291,6 +349,7 @@ describe("createRegistryApp", () => {
       port: 3100,
       stateRoot,
       auth: AUTH_CONFIG,
+      builder: UNUSED_BUILDER_CONFIG,
       reservedNamespaces: RESERVED_NAMESPACES,
     })
 
@@ -324,5 +383,78 @@ describe("createRegistryApp", () => {
     }))
     expect(outsiderResponse.status).toBe(403)
     expect(await outsiderResponse.text()).toContain("is not allowed to publish")
+  })
+
+  test("builds and publishes hosted releases through the trusted builder", async () => {
+    const stateRoot = mkdtempSync(path.join(tmpdir(), "firebreak-registry-http-trusted-build-state-"))
+    const packageRoot = makePackageRoot()
+    const preparedPublication = preparePublication({
+      packageRoot,
+      version: "0.1.0",
+      repositoryUrl: "https://github.com/firebreak/example",
+      commit: "abc123def456",
+      systems: ["x86_64-linux"],
+      hostSystems: ["x86_64-linux"],
+    })
+    const fakeBuilder = makeFakeBuilderConfig()
+    const sourceBundlePath = path.join(stateRoot, "source-bundle.tar.gz")
+    await writePreparedPublicationSourceBundle(preparedPublication, sourceBundlePath)
+
+    const app = createRegistryApp({
+      host: "127.0.0.1",
+      port: 3100,
+      stateRoot,
+      auth: AUTH_CONFIG,
+      builder: fakeBuilder.builder,
+      reservedNamespaces: RESERVED_NAMESPACES,
+    })
+
+    const submitResponse = await app.handle(new Request("http://firebreak.local/v1/publications", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${AUTH_TOKEN}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        preparedPublication,
+      }),
+    }))
+    expect(submitResponse.status).toBe(200)
+
+    const form = new FormData()
+    form.set("preparedPublication", JSON.stringify(preparedPublication))
+    form.set("targetSystem", "x86_64-linux")
+    form.set("sourceBundle", new Blob([readFileSync(sourceBundlePath)]), "source-bundle.tar.gz")
+
+    const publishResponse = await app.handle(new Request("http://firebreak.local/v1/releases/trusted-build", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${AUTH_TOKEN}`,
+      },
+      body: form,
+    }))
+
+    expect(publishResponse.status).toBe(200)
+    expect(await publishResponse.json()).toEqual({
+      stored: "release",
+      package: "community/example",
+      version: "0.1.0",
+      status: "published",
+      targetSystem: "x86_64-linux",
+      sourceBundleDigest: expect.stringMatching(/^sha256:[a-f0-9]{64}$/u),
+      missingSystems: [],
+    })
+
+    expect(JSON.parse(readFileSync(fakeBuilder.callsPath, "utf8"))).toEqual({
+      subcommand: "build-source-bundle",
+      publicationPath: expect.any(String),
+      sourceBundlePath: expect.any(String),
+      args: [
+        "--target-system",
+        "x86_64-linux",
+        "--firebreak-input-ref",
+        "git+https://github.com/skadaai/firebreak?dir=products/runner",
+      ],
+    })
   })
 })

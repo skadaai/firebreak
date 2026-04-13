@@ -46,7 +46,7 @@ Current implemented author-debugging slice:
 firebreak build ./community/agent-orchestrator --version 0.1.0
 ```
 
-For Git-backed local package roots, `firebreak build <path>` can now derive repository URL, commit, and a local development version automatically when those flags are omitted. `firebreak publish <path>` now persists a local release into the registry state root, and `firebreak versions`, `firebreak inspect`, and `firebreak run scope/name` resolve against that registry state.
+For Git-backed local package roots, `firebreak build <path>` can now derive repository URL, commit, and a local development version automatically when those flags are omitted. `firebreak publish <path>` now has two concrete execution paths: local state-root publishing still performs the build locally for development, while hosted publishing submits metadata plus a source bundle and asks the registry to perform the trusted build. `firebreak versions`, `firebreak inspect`, and `firebreak run scope/name` resolve against released registry state.
 
 ### Consumer
 

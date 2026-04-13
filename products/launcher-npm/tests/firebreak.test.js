@@ -379,6 +379,7 @@ test("builds a package root through the rebuilt registry and builder products", 
     outputDigests: [`sha256:${"abab".repeat(16)}`],
     sourceDigest: JSON.parse(result.stdout).sourceDigest,
     cache: "attic",
+    cachePublicationState: "skipped",
   })
 })
 

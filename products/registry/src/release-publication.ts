@@ -12,6 +12,7 @@ type LocalBuildResult = {
   outputDigests: string[]
   sourceDigest: string
   cache: "attic"
+  cachePublicationState: "published" | "skipped"
 }
 
 const expectNonEmptyString = (value: unknown, label: string): string => {
@@ -44,6 +45,14 @@ export const validateLocalBuildResult = (value: unknown): LocalBuildResult => {
   if (cache !== "attic") {
     throw new Error("local build result cache must be attic")
   }
+  const cachePublicationState = candidate.cachePublicationState
+  if (
+    typeof cachePublicationState !== "undefined"
+    && cachePublicationState !== "published"
+    && cachePublicationState !== "skipped"
+  ) {
+    throw new Error("local build result cachePublicationState must be published or skipped when present")
+  }
 
   return {
     package: expectNonEmptyString(candidate.package, "local build result package"),
@@ -53,6 +62,7 @@ export const validateLocalBuildResult = (value: unknown): LocalBuildResult => {
     outputDigests,
     sourceDigest: normalizeDigest(candidate.sourceDigest, "local build result sourceDigest"),
     cache,
+    cachePublicationState: cachePublicationState === "published" ? "published" : "skipped",
   }
 }
 
@@ -77,7 +87,7 @@ const createBuildRecord = (
     targetSystem: buildResult.targetSystem,
     status: "passed",
     outputDigests: buildResult.outputDigests,
-    cachePublicationState: "skipped",
+    cachePublicationState: buildResult.cachePublicationState,
     failureReason: null,
   })
 }

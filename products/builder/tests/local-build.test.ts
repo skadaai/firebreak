@@ -105,6 +105,28 @@ exit 1
   }
 }
 
+const makeFakeAtticDir = () => {
+  const root = mkdtempSync(path.join(tmpdir(), "firebreak-builder-fake-attic-"))
+  const binDir = path.join(root, "bin")
+  const logPath = path.join(root, "attic.log")
+
+  mkdirSync(binDir, { recursive: true })
+  writeFileSync(
+    path.join(binDir, "attic"),
+    `#!/usr/bin/env sh
+set -eu
+printf '%s\\n' "$*" >>"${logPath}"
+exit 0
+`,
+    { mode: 0o755 },
+  )
+
+  return {
+    binDir,
+    logPath,
+  }
+}
+
 describe("buildPreparedPublication", () => {
   test("builds a declared system through nix and reports digests", async () => {
     const publication = makePreparedPublication()
@@ -131,6 +153,7 @@ describe("buildPreparedPublication", () => {
       outputDigests: [`sha256:${"abab".repeat(16)}`],
       sourceDigest: publication.sourceRecord.sourceDigest,
       cache: "attic",
+      cachePublicationState: "skipped",
     })
     expect(readFileSync(fakeNix.logPath, "utf8")).toContain("--impure")
     expect(progress).toEqual([
@@ -166,5 +189,36 @@ describe("buildPreparedPublication", () => {
         env: process.env,
       }),
     ).rejects.toThrow(/local build only supports the current host system/)
+  })
+
+  test("publishes build outputs to Attic when configured", async () => {
+    const publication = makePreparedPublication()
+    const fakeNix = makeFakeNixDir()
+    const fakeAttic = makeFakeAtticDir()
+    const progress: string[] = []
+
+    const result = await buildPreparedPublication({
+      preparedPublication: publication,
+      targetSystem: "x86_64-linux",
+      env: {
+        ...process.env,
+        PATH: `${fakeAttic.binDir}${path.delimiter}${fakeNix.binDir}${path.delimiter}${process.env.PATH ?? ""}`,
+        FIREBREAK_BUILDER_ATTIC_SERVER_URL: "https://attic.firebreak.test",
+        FIREBREAK_BUILDER_ATTIC_CACHE: "public",
+        FIREBREAK_BUILDER_ATTIC_TOKEN: "builder-token",
+      },
+      onProgress: (message) => {
+        progress.push(message)
+      },
+    })
+
+    expect(result.cachePublicationState).toBe("published")
+    expect(readFileSync(fakeAttic.logPath, "utf8")).toEqual(
+      "login --set-default firebreak-builder https://attic.firebreak.test builder-token\n"
+      + "push firebreak-builder:public /nix/store/firebreak-example\n",
+    )
+    expect(progress).toContain("authenticating to Attic cache public")
+    expect(progress).toContain("publishing 1 build outputs to Attic cache public")
+    expect(progress).toContain("published build outputs to Attic cache public")
   })
 })

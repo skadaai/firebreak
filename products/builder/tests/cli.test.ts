@@ -225,6 +225,7 @@ describe("runBuilderCli", () => {
       outputDigests: [`sha256:${"abab".repeat(16)}`],
       sourceDigest: `sha256:${"a".repeat(64)}`,
       cache: "attic",
+      cachePublicationState: "skipped",
     })
   })
 
@@ -266,6 +267,7 @@ describe("runBuilderCli", () => {
       outputDigests: [`sha256:${"abab".repeat(16)}`],
       sourceDigest: `sha256:${"a".repeat(64)}`,
       cache: "attic",
+      cachePublicationState: "skipped",
     })
   })
 })

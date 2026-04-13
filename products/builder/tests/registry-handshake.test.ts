@@ -136,6 +136,7 @@ describe("registry-builder handshake", () => {
       outputDigests: [`sha256:${"abab".repeat(16)}`],
       sourceDigest: expect.any(String),
       cache: "attic",
+      cachePublicationState: "skipped",
     })
   }, 20000)
 })

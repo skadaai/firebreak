@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer"
 import { spawn } from "node:child_process"
 
+import { publishBuildOutputsToAttic } from "./attic-cache"
 import type { PreparedPublication } from "./prepared-publication"
 import { createNixProgressReporter } from "./nix-progress"
 
@@ -188,6 +189,11 @@ export const buildPreparedPublication = async ({
     ...outputPaths,
   ], env, onProgress)
   const outputDigests = parsePathInfo(pathInfoStdout, outputPaths)
+  const cachePublicationState = publishBuildOutputsToAttic({
+    outputPaths,
+    env,
+    onProgress,
+  })
 
   return {
     package: preparedPublication.packageVersionRecord.package,
@@ -197,5 +203,6 @@ export const buildPreparedPublication = async ({
     outputDigests,
     sourceDigest: preparedPublication.sourceRecord.sourceDigest,
     cache: "attic" as const,
+    cachePublicationState,
   }
 }

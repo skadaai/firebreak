@@ -580,6 +580,7 @@ export const openRegistryStateStore = (stateRoot: string) => {
             description: entry.releaseRecord.launch?.description ?? "",
             flakeRef: entry.releaseRecord.launch?.flakeRef ?? "",
             packageName: entry.releaseRecord.launch?.packageName ?? "",
+            deprecation: entry.releaseRecord.deprecation,
           }))
       }
 
@@ -607,6 +608,7 @@ export const openRegistryStateStore = (stateRoot: string) => {
         description: releaseRecord.launch.description,
         flakeRef: releaseRecord.launch.flakeRef,
         packageName: releaseRecord.launch.packageName,
+        deprecation: releaseRecord.deprecation,
       }]
     },
 

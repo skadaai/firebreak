@@ -64,6 +64,16 @@ export const validateHostValidationRecord = (value) => {
   }
 }
 
+const normalizeDeprecationRecord = (value, label) => {
+  expectPlainObject(value, label)
+
+  return {
+    replacementReference: expectOptionalString(value.replacementReference, `${label}.replacementReference`),
+    reason: expectNonEmptyString(value.reason, `${label}.reason`),
+    effectiveAt: expectNonEmptyString(value.effectiveAt, `${label}.effectiveAt`),
+  }
+}
+
 export const validateReleaseRecord = (value) => {
   expectPlainObject(value, "releaseRecord")
 
@@ -77,5 +87,6 @@ export const validateReleaseRecord = (value) => {
     failureReasons: expectStringArray(value.failureReasons || [], "releaseRecord.failureReasons"),
     launch: value.launch ? normalizeLaunchRecord(value.launch, "releaseRecord.launch") : null,
     sourceSnapshotPath: expectOptionalString(value.sourceSnapshotPath, "releaseRecord.sourceSnapshotPath"),
+    deprecation: value.deprecation ? normalizeDeprecationRecord(value.deprecation, "releaseRecord.deprecation") : null,
   }
 }

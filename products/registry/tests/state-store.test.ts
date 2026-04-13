@@ -206,6 +206,11 @@ describe("openRegistryStateStore", () => {
         packageName: "firebreak-example",
       },
       sourceSnapshotPath: "/tmp/community-example-v2",
+      deprecation: {
+        replacementReference: "example/example",
+        reason: "official maintainer package is now available",
+        effectiveAt: "2026-04-13T12:00:00Z",
+      },
     })
 
     expect(store.listPackageVersions("community/example")).toEqual(["0.2.0", "0.1.0"])
@@ -215,6 +220,11 @@ describe("openRegistryStateStore", () => {
       description: "Example Firebreak VM",
       flakeRef: "path:/tmp/community-example-v2",
       packageName: "firebreak-example",
+      deprecation: {
+        replacementReference: "example/example",
+        reason: "official maintainer package is now available",
+        effectiveAt: "2026-04-13T12:00:00Z",
+      },
     }])
     expect(store.listCatalogReleases("community/example@0.1.0")).toEqual([{
       package: "community/example",
@@ -222,6 +232,7 @@ describe("openRegistryStateStore", () => {
       description: "Example Firebreak VM",
       flakeRef: "path:/tmp/community-example-v1",
       packageName: "firebreak-example",
+      deprecation: null,
     }])
     expect(store.inspectPackage("community/example")).toMatchObject({
       package: "community/example",
@@ -233,6 +244,9 @@ describe("openRegistryStateStore", () => {
       releaseRecord: {
         version: "0.2.0",
         status: "published",
+        deprecation: {
+          replacementReference: "example/example",
+        },
       },
     })
   })

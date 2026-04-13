@@ -173,10 +173,16 @@ test("validates build and release records", () => {
       packageName: "firebreak-codex",
     },
     sourceSnapshotPath: "/state/packages/firebreak/codex/versions/1.2.3/source-snapshot",
+    deprecation: {
+      replacementReference: "openai/codex",
+      reason: "official maintainer package is now available",
+      effectiveAt: "2026-04-13T12:00:00Z",
+    },
   })
 
   assert.equal(releaseRecord.status, "published")
   assert.equal(releaseRecord.launch.packageName, "firebreak-codex")
+  assert.equal(releaseRecord.deprecation.replacementReference, "openai/codex")
 })
 
 test("fails clearly on invalid digests", () => {

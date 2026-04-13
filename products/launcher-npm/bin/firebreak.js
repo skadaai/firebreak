@@ -280,12 +280,22 @@ const createRegistryWorkloadRegistry = (localRoot, stateRoot, requestedReference
     return ""
   }
 
-  return createWorkloadRegistry(entries.map((entry) => ({
+  return createWorkloadRegistry(entries.map((entry) => {
+    if (parsedRequestedReference && entry.deprecation) {
+      warn(
+        entry.deprecation.replacementReference
+          ? `${entry.package} is deprecated; prefer ${entry.deprecation.replacementReference}`
+          : `${entry.package} is deprecated: ${entry.deprecation.reason}`
+      )
+    }
+
+    return {
     name: parsedRequestedReference?.version ? `${entry.package}@${entry.version}` : entry.package,
     description: entry.description,
     flakeRef: entry.flakeRef,
     packageName: entry.packageName,
-  })))
+    }
+  }))
 }
 
 const mergeWorkloadRegistries = (registryPaths) => {

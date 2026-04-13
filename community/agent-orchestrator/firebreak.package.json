@@ -1,5 +1,5 @@
 {
-  "package": "firebreak/agent-orchestrator",
+  "package": "community/agent-orchestrator",
   "description": "Firebreak sandbox recipe for ComposioHQ/agent-orchestrator",
   "license": "FSL-1.1-MIT",
   "homepage": "https://github.com/ComposioHQ/agent-orchestrator",

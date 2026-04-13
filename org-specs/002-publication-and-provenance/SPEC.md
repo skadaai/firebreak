@@ -1,6 +1,6 @@
 ---
 status: draft
-last_updated: 2026-04-12
+last_updated: 2026-04-13
 ---
 
 # 002 Publication And Provenance
@@ -91,6 +91,7 @@ It should include:
 - declared support matrix
 - required capabilities
 - author signatures
+- upstream-attempt metadata for packages admitted into the reserved `community/*` namespace
 
 ### Public artifact record
 
@@ -114,6 +115,12 @@ For public packages:
 - the publication shall include a normalized source closure derived from the package root and manifest-declared source rules
 
 Firebreak may use repository metadata as a convenience while preparing that closure, but the published source closure and digest, not incidental local VCS state, shall be authoritative.
+
+For the reserved `community/*` namespace:
+
+- Firebreak should prefer upstream-first publication
+- a community package should exist only after attempting to add the Firebreak package root to the upstream repository
+- the registry should preserve the upstream PR or issue URL as publication metadata when a community package is maintained as a downstream fallback
 
 The publish command should present the included files and the resulting source digest before final submission.
 
@@ -155,6 +162,9 @@ Yanking should:
 - preserve the historical record and immutable content
 - not mutate the source, manifest, or build records in place
 
+Release metadata should also support deprecation without mutating immutable package-version content.
+Deprecation should be able to point users at a preferred replacement package or explicit source reference.
+
 ## Requirements
 
 - Firebreak shall define `firebreak publish` as a source-first public publication workflow.
@@ -168,6 +178,8 @@ Yanking should:
 - Firebreak shall treat Attic-served NAR distribution as a downstream Firebreak responsibility rather than an author upload step.
 - Firebreak shall keep published versions immutable.
 - Firebreak shall support yanking a version without mutating its published content.
+- Firebreak shall support release deprecation metadata with replacement references, reasons, and effective timestamps.
+- For `community/*` packages, Firebreak shall preserve upstream-attempt metadata so the downstream fallback remains auditable.
 - If a public package is missing visible recipe, repository, commit, or source digest, then the system shall reject publication.
 
 ## Acceptance criteria
@@ -178,6 +190,7 @@ Yanking should:
 - public artifact trust terminates at Firebreak-signed built outputs rather than arbitrary author-built binaries
 - public authors are not required to upload canonical public binaries or NAR artifacts directly
 - yanked versions remain immutable historical records
+- deprecated community versions can point users to an official upstream package or explicit source reference without changing the original requested identity
 
 ## Dependencies and risks
 

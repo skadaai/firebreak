@@ -1,6 +1,6 @@
 ---
 status: draft
-last_updated: 2026-04-12
+last_updated: 2026-04-13
 ---
 
 # 005 Public CLI Experience
@@ -54,19 +54,19 @@ The public CLI should expose three core nouns:
 
 A local package source root such as:
 
-- `./external/agent-orchestrator`
+- `./community/agent-orchestrator`
 
 ### Package
 
 A published canonical identity such as:
 
-- `firebreak/agent-orchestrator`
+- `community/agent-orchestrator`
 
 ### Release
 
 An exact published version such as:
 
-- `firebreak/agent-orchestrator@0.1.0`
+- `community/agent-orchestrator@0.1.0`
 
 The public UX should not require routine users to think in terms of:
 
@@ -204,8 +204,8 @@ Public errors should be:
 
 Examples:
 
-- `missing firebreak.package.json in ./external/agent-orchestrator`
-- `package firebreak/agent-orchestrator is not released`
+- `missing firebreak.package.json in ./community/agent-orchestrator`
+- `package community/agent-orchestrator is not released`
 - `publish requires login; run firebreak login`
 - `unsupported host: x86_64-darwin`
 
@@ -237,6 +237,7 @@ That means:
 - Firebreak shall keep Attic, NAR, and public-cache plumbing out of the normal user path.
 - Firebreak shall make public errors concise, actionable, and expressed in user-facing concepts.
 - Firebreak shall keep package-root metadata user-authored and generated publish-manifest details implementation-owned by default.
+- When a requested package release is deprecated, the public CLI shall preserve the explicit requested reference and present the preferred replacement as a warning rather than silently rewriting it.
 
 ## Acceptance criteria
 

@@ -35,7 +35,7 @@ Use this skill after the slice is implemented and the expected scope is known. F
 ## Workflow
 
 1. Pick the smallest named suite that proves the slice.
-2. Run it through the current named validation entrypoint, for example `dev-flow validate run`.
+2. Run it through the skill-owned validation script, for example `bash ./.agents/skills/dev-flow-validation/scripts/dev-flow-validate.sh run`.
 3. Read the emitted `result`, command, capability fields, and output paths.
 4. Decide the next action from the emitted result.
 

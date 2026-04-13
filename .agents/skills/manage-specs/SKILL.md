@@ -1,6 +1,6 @@
 ---
 name: manage-specs
-description: Define and maintain repository specs as first-class artifacts. Use when needing to create, amend, review, or reorganize `SPEC.md`, `PLAN.md`, `STATUS.md`, or `acceptance/*.feature` files under `specs/`, product `specs/`, or `org-specs/`, and must follow the repository's spec-first lifecycle, EARS requirement style, Gherkin acceptance rules, numbering, sync rules, and spec-versus-plan-versus-status boundaries.
+description: Define and maintain repository specs as first-class artifacts. Use when needing to create, amend, review, or reorganize `SPEC.md`, `PLAN.md`, `STATUS.md`, `acceptance/*.feature`, or `acceptance/VALIDATION.md` files under `specs/`, product `specs/`, or `org-specs/`, and must follow the repository's spec-first lifecycle, EARS requirement style, Gherkin acceptance rules, numbering, sync rules, validation-guide rules, and spec-versus-plan-versus-status boundaries.
 ---
 
 # Manage Specs
@@ -15,6 +15,7 @@ Apply this skill whenever work changes the contract, scope, lifecycle, or accept
 - Treat specs as first-class repository artifacts, not external documents.
 - Write product-facing requirements in EARS where behavior matters.
 - Add co-located Gherkin acceptance files for behavioral specs.
+- Add or update co-located `acceptance/VALIDATION.md` guides before a spec is treated as complete, landed, or closed.
 - Organize tracked changesets by scope, not by scattered concerns.
 - Use specs to track morphology across change-under-definition, change-in-flight, change-landed, and change-still-evolving.
 - Keep the spec path stable while a change moves from definition to implementation to lived reality.
@@ -106,6 +107,12 @@ Make progression visible at a glance and give each changeset a stable handle for
 - Create a new spec only when the work introduces a distinct durable contract, a distinct architectural decision, or a truly independent changeset.
 - Do not create a new numbered spec just because the implementation slice is small or convenient to isolate.
 
+### 4b. Require A Validation Guide Before Closure
+
+- Before a spec is treated as complete, landed, or closed, create or update `acceptance/VALIDATION.md`.
+- Use the `spec-validation-guides` skill to write that file in the repository's current format.
+- If a meaningful validation guide cannot yet be written, keep the spec open and record the gap in `PLAN.md` or `STATUS.md`.
+
 ### 5. Treat Status As A Timeline
 
 Keep `STATUS.md` able to answer:
@@ -118,6 +125,7 @@ Keep `STATUS.md` able to answer:
 ## Sync Rules
 
 - If implementation changes the meaning of a requirement, update the spec in the same change.
+- If implementation changes how the spec is validated, update `acceptance/VALIDATION.md` in the same change.
 - If scope changes materially, update the spec before or with the code.
 - If the plan changes materially, update the plan in the same change.
 - If the contract stays the same, prefer amending the existing spec over creating a sibling spec.
@@ -189,6 +197,7 @@ In those cases, keep using EARS and structural acceptance criteria in `SPEC.md`.
 ### Behavioral Spec Rules
 
 - Add an `acceptance/` folder with `.feature` files for behavioral specs.
+- Add `acceptance/VALIDATION.md` before closing the spec, even when the work is structural and has no `.feature` files.
 - Use stable scenario tags such as `@spec-004`.
 - Write acceptance files before implementation begins.
 

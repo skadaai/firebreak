@@ -2,51 +2,54 @@
 
 ## Project Structure & Module Organization
 
-This repository is centered on a Nix flake plus reusable VM modules:
+This repository is a multi-product monorepo. The currently implemented products are the runner and the npm launcher:
 
-- [`flake.nix`](./flake.nix): top-level flake inputs and output assembly.
-- [`nix/flake-support.nix`](./nix/flake-support.nix): shared flake helper builders and rendering helpers.
-- [`nix/outputs/`](./nix/outputs): focused flake output assembly for modules, configurations, packages, and checks.
-- [`modules/base/`](./modules/base): shared Firebreak VM runtime, with `module.nix`, shared guest-side helpers, and the generic smoke template.
-- [`modules/profiles/local/`](./modules/profiles/local): local-launch profile, including local host-side helpers and local guest task-preparation helpers.
-- [`modules/profiles/cloud/`](./modules/profiles/cloud): cloud execution profile, including cloud host-side helpers and cloud guest job/task helpers.
-- [`modules/packaged-tool/`](./modules/packaged-tool): shared helper layer for image-baked tool CLIs.
-- [`modules/codex/`](./modules/codex): Codex-specific overlay module.
-- [`modules/claude-code/`](./modules/claude-code): Claude Code-specific overlay module.
-- [`ARCHITECTURE.md`](./engineering/ARCHITECTURE.md): module-oriented structure and guidance for adding new tool workloads.
+- [`products/runner/flake.nix`](./products/runner/flake.nix): runner flake inputs and output assembly.
+- [`products/launcher-npm/`](./products/launcher-npm): npm launcher product with thin Node entrypoints and npm publishing metadata.
+- [`products/runner/nix/flake-support.nix`](./products/runner/nix/flake-support.nix): runner flake helper builders and rendering helpers.
+- [`products/runner/nix/outputs/`](./products/runner/nix/outputs): runner flake output assembly for modules, configurations, packages, and checks.
+- [`products/runner/modules/base/`](./products/runner/modules/base): shared Firebreak VM runtime, with `module.nix`, shared guest-side helpers, and the generic smoke template.
+- [`products/runner/modules/profiles/local/`](./products/runner/modules/profiles/local): local-launch profile, including local host-side helpers and local guest task-preparation helpers.
+- [`products/runner/modules/profiles/cloud/`](./products/runner/modules/profiles/cloud): cloud execution profile, including cloud host-side helpers and cloud guest job/task helpers.
+- [`products/runner/modules/packaged-tool/`](./products/runner/modules/packaged-tool): shared helper layer for image-baked tool CLIs.
+- [`products/runner/modules/codex/`](./products/runner/modules/codex): Codex-specific overlay module.
+- [`products/runner/modules/claude-code/`](./products/runner/modules/claude-code): Claude Code-specific overlay module.
+- [`engineering/ARCHITECTURE.md`](./engineering/ARCHITECTURE.md): monorepo structure and product boundaries.
+- [`products/runner/engineering/ARCHITECTURE.md`](./products/runner/engineering/ARCHITECTURE.md): runner-oriented structure and guidance for adding new tool workloads.
 - [`BRANDING.md`](./BRANDING.md): product naming, tagline, and public naming conventions.
 - [`engineering/TERMINOLOGY.md`](./engineering/TERMINOLOGY.md): canonical glossary for `tool`, `package`, `workload`, `worker`, and `state`.
 - [`UPSTREAM_REPOS.md`](./engineering/UPSTREAM_REPOS.md): preferred `ask_question` targets for the technologies used in this repository.
-- [`guides/`](./guides): step-by-step instructions for tasks that require manual setup or human intervention.
+- [`products/runner/guides/`](./products/runner/guides): runner guides for tasks that require manual setup or human intervention.
+- [`products/launcher-npm/guides/`](./products/launcher-npm/guides): npm launcher guides for publishing and release operations.
 - [`.github/workflows/`](./.github/workflows): hosted CI checks and the self-hosted KVM smoke workflow.
-- [`flake.lock`](./flake.lock): pinned inputs.
+- [`products/runner/flake.lock`](./products/runner/flake.lock): pinned runner inputs.
 - VM volume images such as `firebreak-codex-var.img`: persistent guest `/var` volumes created by the runner.
 
 There is no separate application `src/` tree yet. Keep shared behavior in the base module and put tool-specific behavior in focused overlay modules.
 
 ## Build, Test, and Development Commands
 
-- `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run .#firebreak-codex`
+- `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#firebreak-codex`
   Runs the Codex MicroVM wrapper with dynamic host `PWD` mounting and launches `codex` by default.
-- `FIREBREAK_LAUNCH_MODE=shell nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run .#firebreak-codex`
+- `FIREBREAK_LAUNCH_MODE=shell nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#firebreak-codex`
   Runs the same Codex MicroVM, but enters the maintenance shell instead of starting `codex`.
-- `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run .#firebreak-claude-code`
+- `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#firebreak-claude-code`
   Runs the Claude Code MicroVM wrapper with dynamic host `PWD` mounting and launches `claude` by default.
-- `FIREBREAK_LAUNCH_MODE=shell nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run .#firebreak-claude-code`
+- `FIREBREAK_LAUNCH_MODE=shell nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#firebreak-claude-code`
   Runs the Claude Code VM, but enters the maintenance shell instead of starting `claude`.
-- `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run .#firebreak-test-smoke-claude-code`
+- `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#firebreak-test-smoke-claude-code`
   Runs the lightweight host-side smoke test against the Claude Code VM.
-- `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' build .#firebreak-internal-runner-codex`
+- `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' build ./products/runner#firebreak-internal-runner-codex`
   Builds the underlying declared runner without launching the VM.
-- `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run .#firebreak-test-smoke-codex`
+- `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#firebreak-test-smoke-codex`
   Runs the lightweight host-side smoke test against the interactive Codex VM.
-- `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run .#dev-flow-test-smoke-loop`
-  Runs the bounded autonomous change-loop smoke against isolated Firebreak workspaces.
-- `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run .#firebreak`
+- `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run ./products/runner#firebreak`
   Runs the top-level Firebreak CLI with the human-facing surface.
-- `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' flake check`
+- `bash ./products/runner/modules/base/tests/test-smoke-dev-flow-loop.sh`
+  Runs the bounded autonomous change-loop smoke against the internal skill-owned dev-flow scripts.
+- `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' flake check ./products/runner`
   Runs flake evaluation checks. Use this before submitting changes.
-- `nix --accept-flake-config --extra-experimental-features 'nix-command flakes' run .#dev-flow -- loop run ...`
+- `bash ./.agents/skills/dev-flow-change-loop/scripts/dev-flow-loop.sh run ...`
   Runs the bounded development-flow loop against an existing isolated workspace, recording plan, policy, validation, review, and commit evidence.
 - GitHub Actions
   - `.github/workflows/github-fast-checks.yml` runs the hosted fail-fast checks.
@@ -73,9 +76,9 @@ Use standard Nix style:
 - Group related options together (`networking`, `users`, `systemd`, `microvm`).
 - Prefer descriptive names such as `dev-bootstrap`, `mount-host-cwd`, and `dev-console`.
 - Keep host-side executables under the owning module’s `host/` directory, guest-side executables under `guest/`, and reusable smoke templates under `tests/` inside that module.
-- Keep shared guest behavior in `modules/base`, and put launch-environment-specific behavior under `modules/profiles/<profile>/`.
+- Keep shared guest behavior in `products/runner/modules/base`, and put launch-environment-specific behavior under `products/runner/modules/profiles/<profile>/`.
 
-No formatter is configured in-repo. Keep formatting consistent with the existing Nix files under `flake.nix` and `nix/`.
+No formatter is configured in-repo. Keep formatting consistent with the existing Nix files under `products/runner/flake.nix` and `products/runner/nix/`.
 
 ## Testing Guidelines
 
@@ -83,14 +86,14 @@ Use the smoke test for the core runtime path, then boot the VM manually for beha
 
 Examples:
 
-- smoke path: `nix run .#firebreak-test-smoke-codex`
-- shell entry path: `FIREBREAK_LAUNCH_MODE=shell nix run .#firebreak-codex`
-- Claude Code entry path: `nix run .#firebreak-claude-code`
-- Claude Code shell path: `FIREBREAK_LAUNCH_MODE=shell nix run .#firebreak-claude-code`
-- Claude Code smoke path: `nix run .#firebreak-test-smoke-claude-code`
+- smoke path: `nix run ./products/runner#firebreak-test-smoke-codex`
+- shell entry path: `FIREBREAK_LAUNCH_MODE=shell nix run ./products/runner#firebreak-codex`
+- Claude Code entry path: `nix run ./products/runner#firebreak-claude-code`
+- Claude Code shell path: `FIREBREAK_LAUNCH_MODE=shell nix run ./products/runner#firebreak-claude-code`
+- Claude Code smoke path: `nix run ./products/runner#firebreak-test-smoke-claude-code`
 - tool bootstrap: `codex --version`
 - dynamic path mount: run from a chosen host directory and confirm the same path exists in the guest
-- boot flow: confirm `nix run .#firebreak-codex` enters `codex`, and `FIREBREAK_LAUNCH_MODE=shell nix run .#firebreak-codex` reaches the `dev` shell
+- boot flow: confirm `nix run ./products/runner#firebreak-codex` enters `codex`, and `FIREBREAK_LAUNCH_MODE=shell nix run ./products/runner#firebreak-codex` reaches the `dev` shell
 - CI runner note: the VM smoke workflow is gated by the repository variable `ENABLE_SELF_HOSTED_VM_SMOKE=1` so repositories without a KVM runner do not queue indefinitely.
 - CI catalog note: whenever a smoke test package is added, removed, renamed, or resized, update [`.github/ci/smoke-tests.json`](./.github/ci/smoke-tests.json) in the same change.
 
@@ -112,6 +115,6 @@ Check [`UPSTREAM_REPOS.md`](./engineering/UPSTREAM_REPOS.md) first when choosing
 
 When running repository tooling inside this sandbox, remember that some standard host tools may be missing from `PATH` even when the skill or helper expects them. For remote Namespace execution specifically, ensure `gnutar` and `gzip` are available locally before running the helper scripts. In this sandbox, the allowed way to provide them is `need inject tar` and `need inject gzip`.
 
-When a change requires manual setup outside the repository, such as configuring GitHub, registering self-hosted runners, adding secrets or variables, or any other human intervention, add or update a detailed step-by-step guide under [`guides/`](./guides) in the same change.
+When a change requires manual setup outside the repository, such as configuring GitHub, registering self-hosted runners, adding secrets or variables, or any other human intervention, add or update a detailed step-by-step guide under [`products/runner/guides/`](./products/runner/guides) for runner concerns, or the relevant future product guide location for registry and builder work, in the same change.
 
 Avoid graceful degradation at all costs; remove all legacy or deprecated code when coding; always prefer fail-fast and KISS; keep the codebase sane, maintainable, and modularized.

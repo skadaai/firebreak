@@ -1,0 +1,67 @@
+name: Firebreak Launcher NPM CI
+
+on:
+  workflow_call:
+    inputs:
+      checkout_ref:
+        required: false
+        type: string
+      checkout_repository:
+        required: false
+        type: string
+  push:
+    branches:
+      - main
+    paths:
+      - 'products/launcher-npm/**'
+      - 'products/runner/modules/base/host/*.sh'
+      - 'products/runner/share/public-workloads.json'
+      - '.github/workflows/launcher-npm-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: launcher-npm-ci-${{ inputs.checkout_ref != '' && inputs.checkout_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+jobs:
+  launcher-ci:
+    name: ${{ matrix.system }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: x86_64-linux
+            runs_on_json: '["ubuntu-latest"]'
+          - system: aarch64-linux
+            runs_on_json: '["nscloud-ubuntu-24.04-arm64-2x4-with-features","nscloud-runner-tool-cache-20gb","nscloud-cache-allow-commit-from-main","nscloud-cache-allow-commit-from-default"]'
+          - system: aarch64-darwin
+            runs_on_json: '["nscloud-macos-sequoia-arm64-6x14-with-cache","nscloud-runner-tool-cache-20gb","nscloud-cache-tag-firebreak-runtime-arm64-darwin","nscloud-cache-allow-commit-from-main","nscloud-cache-allow-commit-from-default"]'
+    runs-on: ${{ fromJSON(matrix.runs_on_json) }}
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ inputs.checkout_repository != '' && inputs.checkout_repository || github.repository }}
+          ref: ${{ inputs.checkout_ref != '' && inputs.checkout_ref || github.ref }}
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '20'
+
+      - name: Run launcher tests
+        run: npm --prefix products/launcher-npm test
+
+      - name: Verify staged npm pack
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage_dir=$(mktemp -d)
+          cp -LR products/launcher-npm/. "$stage_dir/"
+          cd "$stage_dir"
+          npm pack --json >/dev/null

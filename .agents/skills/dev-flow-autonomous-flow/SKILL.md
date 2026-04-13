@@ -39,9 +39,9 @@ Use this as the top-level skill for non-trivial autonomous work in this branch. 
 
 ## Command Surface
 
-- Use `dev-flow workspace ...` to create, inspect, and close workspaces.
-- Use `dev-flow validate run ...` for named validation suites.
-- Use `dev-flow loop run ...` only after the slice, workspace, and validation suites are explicit.
+- Use `bash ./.agents/skills/dev-flow-workspace/scripts/dev-flow-workspace.sh ...` to create, inspect, and close workspaces.
+- Use `bash ./.agents/skills/dev-flow-validation/scripts/dev-flow-validate.sh run ...` for named validation suites.
+- Use `bash ./.agents/skills/dev-flow-change-loop/scripts/dev-flow-loop.sh run ...` only after the slice, workspace, and validation suites are explicit.
 - For concrete command shapes, see [references/commands.md](references/commands.md).
 - For workspace and branch naming shapes, see [references/naming.md](references/naming.md).
 

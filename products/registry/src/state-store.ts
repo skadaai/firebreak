@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync } from "node:fs"
 import path from "node:path"
 
 import { Database } from "bun:sqlite"
+import { parsePackageReference } from "../../../platform/contracts/lib/package-refs.js"
 
 import {
   validateHostValidationRecord,
@@ -46,6 +47,20 @@ type ValidationRecordRow = {
 }
 
 type ReleaseRecordRow = {
+  record_json: string
+}
+
+type PackageVersionListRow = {
+  version: string
+}
+
+type ReleaseListRow = {
+  package_name: string
+  version: string
+  record_json: string
+}
+
+type RecordListRow = {
   record_json: string
 }
 
@@ -122,6 +137,93 @@ const createSchema = (db: Database) => {
 }
 
 const serializeRecord = (record: unknown): string => JSON.stringify(record)
+
+const semverPattern = /^(?<major>0|[1-9]\d*)\.(?<minor>0|[1-9]\d*)\.(?<patch>0|[1-9]\d*)(?:-(?<prerelease>[0-9A-Za-z.-]+))?$/u
+
+const parseSemver = (value: string) => {
+  const match = semverPattern.exec(value)
+  if (!match) {
+    throw new Error(`registry version is not supported for ordered resolution: ${value}`)
+  }
+
+  const groups = match.groups
+  if (!groups) {
+    throw new Error(`registry version is not supported for ordered resolution: ${value}`)
+  }
+
+  return {
+    major: Number(groups.major),
+    minor: Number(groups.minor),
+    patch: Number(groups.patch),
+    prerelease: groups.prerelease || null,
+  }
+}
+
+const compareSemverIdentifiers = (left: string, right: string) => {
+  const leftNumeric = /^\d+$/u.test(left)
+  const rightNumeric = /^\d+$/u.test(right)
+
+  if (leftNumeric && rightNumeric) {
+    return Number(left) - Number(right)
+  }
+
+  if (leftNumeric) {
+    return -1
+  }
+
+  if (rightNumeric) {
+    return 1
+  }
+
+  return left.localeCompare(right)
+}
+
+const compareSemver = (leftValue: string, rightValue: string) => {
+  const left = parseSemver(leftValue)
+  const right = parseSemver(rightValue)
+
+  for (const field of ["major", "minor", "patch"] as const) {
+    const delta = left[field] - right[field]
+    if (delta !== 0) {
+      return delta
+    }
+  }
+
+  if (left.prerelease === right.prerelease) {
+    return 0
+  }
+
+  if (left.prerelease === null) {
+    return 1
+  }
+
+  if (right.prerelease === null) {
+    return -1
+  }
+
+  const leftParts = left.prerelease.split(".")
+  const rightParts = right.prerelease.split(".")
+  const length = Math.max(leftParts.length, rightParts.length)
+  for (let index = 0; index < length; index += 1) {
+    const leftPart = leftParts[index]
+    const rightPart = rightParts[index]
+    if (leftPart === undefined) {
+      return -1
+    }
+    if (rightPart === undefined) {
+      return 1
+    }
+
+    const delta = compareSemverIdentifiers(leftPart, rightPart)
+    if (delta !== 0) {
+      return delta
+    }
+  }
+
+  return 0
+}
+
+const sortVersionsDescending = (versions: string[]) => [...versions].sort(compareSemver).reverse()
 
 export const readPreparedPublicationFile = (filePath: string): PublicationPreparation => (
   JSON.parse(readFileSync(filePath, "utf8")) as PublicationPreparation
@@ -318,11 +420,10 @@ export const openRegistryStateStore = (stateRoot: string) => {
     WHERE package_name = ? AND version = ?
   `)
 
-  const listPackageVersionsStatement = db.query<{ version: string }, [string]>(`
+  const listPackageVersionsStatement = db.query<PackageVersionListRow, [string]>(`
     SELECT version
     FROM package_versions
     WHERE package_name = ?
-    ORDER BY version DESC
   `)
 
   const getBuildRecordStatement = db.query<BuildRecordRow, [string, string, string]>(`
@@ -340,6 +441,24 @@ export const openRegistryStateStore = (stateRoot: string) => {
   const getReleaseRecordStatement = db.query<ReleaseRecordRow, [string, string]>(`
     SELECT record_json
     FROM release_records
+    WHERE package_name = ? AND version = ?
+  `)
+
+  const listPublishedStableReleaseRecordsStatement = db.query<ReleaseListRow, []>(`
+    SELECT package_name, version, record_json
+    FROM release_records
+    WHERE status = 'published' AND channel = 'stable'
+  `)
+
+  const listBuildRecordsByVersionStatement = db.query<RecordListRow, [string, string]>(`
+    SELECT record_json
+    FROM package_build_records
+    WHERE package_name = ? AND version = ?
+  `)
+
+  const listValidationRecordsByVersionStatement = db.query<RecordListRow, [string, string]>(`
+    SELECT record_json
+    FROM host_validation_records
     WHERE package_name = ? AND version = ?
   `)
 
@@ -376,7 +495,7 @@ export const openRegistryStateStore = (stateRoot: string) => {
     },
 
     listPackageVersions(packageName: string) {
-      return listPackageVersionsStatement.all(packageName).map((row) => row.version)
+      return sortVersionsDescending(listPackageVersionsStatement.all(packageName).map((row) => row.version))
     },
 
     upsertBuildRecord(record: unknown) {
@@ -435,6 +554,85 @@ export const openRegistryStateStore = (stateRoot: string) => {
     getReleaseRecord(packageName: string, version: string) {
       const row = getReleaseRecordStatement.get(packageName, version)
       return row ? validateReleaseRecord(JSON.parse(row.record_json)) : null
+    },
+
+    listCatalogReleases(reference: string | null = null) {
+      const publishedStableRows = listPublishedStableReleaseRecordsStatement.all()
+      const latestByPackage = new Map<string, { version: string, releaseRecord: ReturnType<typeof validateReleaseRecord> }>()
+
+      for (const row of publishedStableRows) {
+        const releaseRecord = validateReleaseRecord(JSON.parse(row.record_json))
+        const current = latestByPackage.get(row.package_name)
+        if (!current || compareSemver(row.version, current.version) > 0) {
+          latestByPackage.set(row.package_name, {
+            version: row.version,
+            releaseRecord,
+          })
+        }
+      }
+
+      if (!reference) {
+        return [...latestByPackage.entries()]
+          .sort(([left], [right]) => left.localeCompare(right))
+          .map(([packageName, entry]) => ({
+            package: packageName,
+            version: entry.version,
+            description: entry.releaseRecord.launch?.description ?? "",
+            flakeRef: entry.releaseRecord.launch?.flakeRef ?? "",
+            packageName: entry.releaseRecord.launch?.packageName ?? "",
+          }))
+      }
+
+      const parsedReference = parsePackageReference(reference)
+      const packageName = requirePackageName(parsedReference.package, "catalog release reference")
+      const releaseRecord = parsedReference.version
+        ? this.getReleaseRecord(packageName, parsedReference.version)
+        : latestByPackage.get(packageName)?.releaseRecord ?? null
+
+      if (!releaseRecord || releaseRecord.status !== "published") {
+        return []
+      }
+
+      const version = parsedReference.version
+        ?? latestByPackage.get(packageName)?.version
+        ?? releaseRecord.version
+
+      if (!releaseRecord.launch) {
+        return []
+      }
+
+      return [{
+        package: releaseRecord.package,
+        version,
+        description: releaseRecord.launch.description,
+        flakeRef: releaseRecord.launch.flakeRef,
+        packageName: releaseRecord.launch.packageName,
+      }]
+    },
+
+    inspectPackage(reference: string) {
+      const parsedReference = parsePackageReference(reference)
+      const packageName = requirePackageName(parsedReference.package, "inspect package reference")
+      const versions = this.listPackageVersions(packageName)
+      if (versions.length === 0) {
+        return null
+      }
+
+      const effectiveVersion = parsedReference.version ?? versions[0]!
+
+      return {
+        package: packageName,
+        version: effectiveVersion,
+        versions,
+        packageVersionRecord: this.getPackageVersion(packageName, effectiveVersion),
+        sourceRecord: this.getSourceRecord(packageName, effectiveVersion),
+        publicationRecord: this.getPublicationRecord(packageName, effectiveVersion),
+        releaseRecord: this.getReleaseRecord(packageName, effectiveVersion),
+        buildRecords: listBuildRecordsByVersionStatement.all(packageName, effectiveVersion)
+          .map((row) => validatePackageBuildRecord(JSON.parse(row.record_json))),
+        validationRecords: listValidationRecordsByVersionStatement.all(packageName, effectiveVersion)
+          .map((row) => validateHostValidationRecord(JSON.parse(row.record_json))),
+      }
     },
   }
 }

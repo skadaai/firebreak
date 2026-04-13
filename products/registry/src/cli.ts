@@ -58,6 +58,18 @@ type RegistryCommand =
       publicationPath: string
       buildResultPath: string
     }
+  | {
+      kind: "catalog-releases"
+      reference: string | null
+    }
+  | {
+      kind: "versions"
+      packageName: string
+    }
+  | {
+      kind: "inspect"
+      reference: string
+    }
   | { kind: "serve" }
 
 const usage = [
@@ -70,6 +82,9 @@ const usage = [
   "  firebreak-registry record-validation <validation-record.json>",
   "  firebreak-registry record-release <release-record.json>",
   "  firebreak-registry publish-local-release <prepared-publication.json> <build-result.json>",
+  "  firebreak-registry catalog-releases [scope/name|scope/name@version]",
+  "  firebreak-registry versions <scope/name>",
+  "  firebreak-registry inspect <scope/name|scope/name@version>",
 ].join("\n")
 
 const defaultIo: RegistryIo = {
@@ -261,6 +276,36 @@ export const parseRegistryCommand = (argv: readonly string[]): RegistryCommand =
         buildResultPath: rest[1]!,
       }
     }
+    case "catalog-releases": {
+      if (rest.length > 1) {
+        throw new Error(usage)
+      }
+
+      return {
+        kind: "catalog-releases",
+        reference: rest[0] ?? null,
+      }
+    }
+    case "versions": {
+      if (rest.length !== 1) {
+        throw new Error("versions requires a scope/name package reference")
+      }
+
+      return {
+        kind: "versions",
+        packageName: rest[0]!,
+      }
+    }
+    case "inspect": {
+      if (rest.length !== 1) {
+        throw new Error("inspect requires a scope/name package reference")
+      }
+
+      return {
+        kind: "inspect",
+        reference: rest[0]!,
+      }
+    }
     default:
       throw new Error(usage)
   }
@@ -376,6 +421,43 @@ export const runRegistryCli = async (
         buildResult: validateLocalBuildResult(readJsonFile(command.buildResultPath)),
       }), null, 2))
       return 0
+    }
+
+    if (command.kind === "catalog-releases") {
+      const store = openRegistryStateStore(config.stateRoot)
+      try {
+        io.stdout(JSON.stringify(store.listCatalogReleases(command.reference), null, 2))
+        return 0
+      } finally {
+        store.close()
+      }
+    }
+
+    if (command.kind === "versions") {
+      const store = openRegistryStateStore(config.stateRoot)
+      try {
+        io.stdout(JSON.stringify({
+          package: command.packageName,
+          versions: store.listPackageVersions(command.packageName),
+        }, null, 2))
+        return 0
+      } finally {
+        store.close()
+      }
+    }
+
+    if (command.kind === "inspect") {
+      const store = openRegistryStateStore(config.stateRoot)
+      try {
+        const payload = store.inspectPackage(command.reference)
+        if (!payload) {
+          throw new Error(`unknown published Firebreak package: ${command.reference}`)
+        }
+        io.stdout(JSON.stringify(payload, null, 2))
+        return 0
+      } finally {
+        store.close()
+      }
     }
 
     const app = createRegistryApp(config).listen({

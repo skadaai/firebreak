@@ -138,4 +138,102 @@ describe("openRegistryStateStore", () => {
     expect(store.getValidationRecord("community/example", "0.1.0", "x86_64-linux")).toEqual(validationRecord)
     expect(store.getReleaseRecord("community/example", "0.1.0")).toEqual(releaseRecord)
   })
+
+  test("lists catalog releases and inspects package metadata from persisted releases", () => {
+    const packageRoot = makePackageRoot()
+    const { store } = makeStore()
+
+    const preparedPublicationV1 = preparePublication({
+      packageRoot,
+      version: "0.1.0",
+      repositoryUrl: "https://github.com/firebreak/example",
+      commit: "abc123def456",
+      systems: ["x86_64-linux"],
+      hostSystems: ["x86_64-linux"],
+    })
+    const preparedPublicationV2 = preparePublication({
+      packageRoot,
+      version: "0.2.0",
+      repositoryUrl: "https://github.com/firebreak/example",
+      commit: "def456abc123",
+      systems: ["x86_64-linux"],
+      hostSystems: ["x86_64-linux"],
+    })
+
+    store.persistPreparedPublication(submitPreparedPublication(
+      preparedPublicationV1,
+      "community-maintainers",
+      "community-key",
+      "signed-v1",
+      "2026-04-13T00:00:00Z",
+    ))
+    store.persistPreparedPublication(submitPreparedPublication(
+      preparedPublicationV2,
+      "community-maintainers",
+      "community-key",
+      "signed-v2",
+      "2026-04-13T01:00:00Z",
+    ))
+
+    store.upsertReleaseRecord({
+      package: "community/example",
+      version: "0.1.0",
+      channel: "stable",
+      status: "published",
+      sourceDigest: preparedPublicationV1.sourceRecord.sourceDigest,
+      missingSystems: [],
+      failureReasons: [],
+      launch: {
+        type: "nix-package",
+        description: "Example Firebreak VM",
+        flakeRef: "path:/tmp/community-example-v1",
+        packageName: "firebreak-example",
+      },
+      sourceSnapshotPath: "/tmp/community-example-v1",
+    })
+    store.upsertReleaseRecord({
+      package: "community/example",
+      version: "0.2.0",
+      channel: "stable",
+      status: "published",
+      sourceDigest: preparedPublicationV2.sourceRecord.sourceDigest,
+      missingSystems: [],
+      failureReasons: [],
+      launch: {
+        type: "nix-package",
+        description: "Example Firebreak VM",
+        flakeRef: "path:/tmp/community-example-v2",
+        packageName: "firebreak-example",
+      },
+      sourceSnapshotPath: "/tmp/community-example-v2",
+    })
+
+    expect(store.listPackageVersions("community/example")).toEqual(["0.2.0", "0.1.0"])
+    expect(store.listCatalogReleases()).toEqual([{
+      package: "community/example",
+      version: "0.2.0",
+      description: "Example Firebreak VM",
+      flakeRef: "path:/tmp/community-example-v2",
+      packageName: "firebreak-example",
+    }])
+    expect(store.listCatalogReleases("community/example@0.1.0")).toEqual([{
+      package: "community/example",
+      version: "0.1.0",
+      description: "Example Firebreak VM",
+      flakeRef: "path:/tmp/community-example-v1",
+      packageName: "firebreak-example",
+    }])
+    expect(store.inspectPackage("community/example")).toMatchObject({
+      package: "community/example",
+      version: "0.2.0",
+      versions: ["0.2.0", "0.1.0"],
+      packageVersionRecord: {
+        version: "0.2.0",
+      },
+      releaseRecord: {
+        version: "0.2.0",
+        status: "published",
+      },
+    })
+  })
 })

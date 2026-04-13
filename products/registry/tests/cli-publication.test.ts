@@ -99,6 +99,26 @@ describe("parseRegistryCommand", () => {
       buildResultPath: "/tmp/build-result.json",
     })
   })
+
+  test("parses versions commands", () => {
+    expect(parseRegistryCommand([
+      "versions",
+      "community/example",
+    ])).toEqual({
+      kind: "versions",
+      packageName: "community/example",
+    })
+  })
+
+  test("parses inspect commands", () => {
+    expect(parseRegistryCommand([
+      "inspect",
+      "community/example@0.1.0",
+    ])).toEqual({
+      kind: "inspect",
+      reference: "community/example@0.1.0",
+    })
+  })
 })
 
 describe("runRegistryCli", () => {
@@ -269,6 +289,111 @@ describe("runRegistryCli", () => {
       version: "0.1.0",
       status: "published",
       targetSystem: "x86_64-linux",
+    })
+  })
+
+  test("reads versions and inspect payloads from persisted registry state", async () => {
+    const packageRoot = makePackageRoot()
+    const stateRoot = mkdtempSync(path.join(tmpdir(), "firebreak-registry-cli-inspect-state-root-"))
+    const preparedOutput: string[] = []
+
+    const prepareExitCode = await runRegistryCli([
+      "prepare-publication",
+      packageRoot,
+      "--version",
+      "0.1.0",
+      "--repository-url",
+      "https://github.com/firebreak/example",
+      "--commit",
+      "abc123def456",
+      "--system",
+      "x86_64-linux",
+      "--host-system",
+      "aarch64-darwin",
+    ], {
+      stdout: (line) => preparedOutput.push(line),
+      stderr: () => {},
+    }, {
+      FIREBREAK_REGISTRY_STATE_ROOT: stateRoot,
+    })
+
+    expect(prepareExitCode).toBe(0)
+
+    const preparedPath = path.join(stateRoot, "prepared-publication.json")
+    writeFileSync(preparedPath, preparedOutput[0]!)
+    const buildResultPath = path.join(stateRoot, "build-result.json")
+    writeFileSync(buildResultPath, `${JSON.stringify({
+      package: "community/example",
+      version: "0.1.0",
+      targetSystem: "x86_64-linux",
+      outputPaths: ["/nix/store/firebreak-example"],
+      outputDigests: [`sha256:${"b".repeat(64)}`],
+      sourceDigest: JSON.parse(preparedOutput[0]!).sourceRecord.sourceDigest,
+      cache: "attic",
+    }, null, 2)}\n`)
+
+    await runRegistryCli([
+      "submit-publication",
+      preparedPath,
+      "--author",
+      "community-maintainers",
+      "--author-key-id",
+      "community-key",
+      "--author-signature",
+      "signed-publication",
+      "--submitted-at",
+      "2026-04-13T00:00:00Z",
+    ], {
+      stdout: () => {},
+      stderr: () => {},
+    }, {
+      FIREBREAK_REGISTRY_STATE_ROOT: stateRoot,
+    })
+
+    await runRegistryCli([
+      "publish-local-release",
+      preparedPath,
+      buildResultPath,
+    ], {
+      stdout: () => {},
+      stderr: () => {},
+    }, {
+      FIREBREAK_REGISTRY_STATE_ROOT: stateRoot,
+    })
+
+    const versionsOutput: string[] = []
+    const inspectOutput: string[] = []
+
+    expect(await runRegistryCli([
+      "versions",
+      "community/example",
+    ], {
+      stdout: (line) => versionsOutput.push(line),
+      stderr: () => {},
+    }, {
+      FIREBREAK_REGISTRY_STATE_ROOT: stateRoot,
+    })).toBe(0)
+
+    expect(await runRegistryCli([
+      "inspect",
+      "community/example",
+    ], {
+      stdout: (line) => inspectOutput.push(line),
+      stderr: () => {},
+    }, {
+      FIREBREAK_REGISTRY_STATE_ROOT: stateRoot,
+    })).toBe(0)
+
+    expect(JSON.parse(versionsOutput[0]!)).toEqual({
+      package: "community/example",
+      versions: ["0.1.0"],
+    })
+    expect(JSON.parse(inspectOutput[0]!)).toMatchObject({
+      package: "community/example",
+      version: "0.1.0",
+      releaseRecord: {
+        status: "published",
+      },
     })
   })
 })

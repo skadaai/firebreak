@@ -20,6 +20,9 @@ Current commands:
 - `firebreak-registry record-validation <validation-record.json>`
 - `firebreak-registry record-release <release-record.json>`
 - `firebreak-registry publish-local-release <prepared-publication.json> <build-result.json>`
+- `firebreak-registry catalog-releases [scope/name|scope/name@version]`
+- `firebreak-registry versions <scope/name>`
+- `firebreak-registry inspect <scope/name|scope/name@version>`
 - `firebreak-registry serve`
 
 Local development:
@@ -40,6 +43,7 @@ Current scope of the rebuilt slice:
 - strict package-root publication preparation
 - SQLite-backed persistence for prepared publications, build records, validation records, and release records
 - local release synthesis from prepared publication plus local builder output
+- release catalog, version listing, and inspect queries over the SQLite registry state
 - deterministic source-closure resolution and digest generation
 - explicit CLI command parsing
 - Bun-native tests

@@ -314,7 +314,58 @@ const clearStoredRegistrySession = (registryUrl) => {
   return true
 }
 
-const resolveHostedAuthToken = ({ commandName, registryUrl, required = false }) => {
+const buildTokenEndpointFromIssuer = (issuer) => `${issuer.replace(/\/$/u, "")}/oauth/v2/token`
+
+const refreshStoredRegistrySession = async (registryUrl, session) => {
+  if (typeof session.refreshToken !== "string" || session.refreshToken.length === 0) {
+    fail(`stored Firebreak session for ${registryUrl} has expired and cannot be refreshed; run \`firebreak login\` again`)
+  }
+  if (typeof session.issuer !== "string" || session.issuer.length === 0) {
+    fail(`stored Firebreak session for ${registryUrl} is missing issuer metadata; run \`firebreak login\` again`)
+  }
+  if (typeof session.clientId !== "string" || session.clientId.length === 0) {
+    fail(`stored Firebreak session for ${registryUrl} is missing client metadata; run \`firebreak login\` again`)
+  }
+
+  process.stderr.write(`firebreak auth: refreshing stored session for ${registryUrl}\n`)
+
+  const response = await postFormJson({
+    url: buildTokenEndpointFromIssuer(session.issuer),
+    form: new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: session.refreshToken,
+      client_id: session.clientId,
+    }),
+    failureMessage: "session refresh failed",
+  })
+
+  if (!response.ok) {
+    clearStoredRegistrySession(registryUrl)
+    fail(response.payload.error_description || response.payload.error || "session refresh failed")
+  }
+
+  const accessToken = requireNonEmptyString(response.payload.access_token, "refresh response is missing access_token")
+  const tokenType = requireNonEmptyString(response.payload.token_type, "refresh response is missing token_type")
+  const expiresIn = Number(response.payload.expires_in ?? 0)
+  const refreshToken = requireNonEmptyString(response.payload.refresh_token, "refresh response is missing refresh_token")
+
+  if (!Number.isFinite(expiresIn) || expiresIn <= 0) {
+    fail("refresh response is missing a valid expires_in value")
+  }
+
+  const refreshedSession = {
+    ...session,
+    accessToken,
+    refreshToken,
+    tokenType,
+    scope: typeof response.payload.scope === "string" ? response.payload.scope : session.scope,
+    expiresAt: new Date(Date.now() + (expiresIn * 1000)).toISOString(),
+  }
+  storeRegistrySession(registryUrl, refreshedSession)
+  return refreshedSession
+}
+
+const resolveHostedAuthToken = async ({ commandName, registryUrl, required = false }) => {
   const envToken = process.env.FIREBREAK_AUTH_TOKEN || ""
   if (envToken) {
     return envToken
@@ -331,7 +382,7 @@ const resolveHostedAuthToken = ({ commandName, registryUrl, required = false }) 
   const session = readStoredRegistrySession(registryUrl)
   if (session && typeof session.accessToken === "string" && session.accessToken.length > 0) {
     if (typeof session.expiresAt === "string" && Date.parse(session.expiresAt) <= Date.now()) {
-      fail(`stored Firebreak session for ${registryUrl} has expired; run \`firebreak login\` again or set FIREBREAK_AUTH_TOKEN`)
+      return (await refreshStoredRegistrySession(registryUrl, session)).accessToken
     }
 
     return session.accessToken
@@ -344,9 +395,9 @@ const resolveHostedAuthToken = ({ commandName, registryUrl, required = false }) 
   return ""
 }
 
-const buildRegistryRequestHeaders = ({ commandName, registryUrl, requireAuth, contentType }) => {
+const buildRegistryRequestHeaders = async ({ commandName, registryUrl, requireAuth, contentType }) => {
   const headers = {}
-  const token = resolveHostedAuthToken({ commandName, registryUrl, required: requireAuth })
+  const token = await resolveHostedAuthToken({ commandName, registryUrl, required: requireAuth })
   if (token) {
     headers.authorization = `Bearer ${token}`
   }
@@ -499,7 +550,7 @@ const runRegistryRead = async ({ localRoot, access, requestedReference, commandN
     return fetchRegistryJson({
       url: endpoint,
       init: {
-        headers: buildRegistryRequestHeaders({
+        headers: await buildRegistryRequestHeaders({
           commandName,
           registryUrl: access.registryUrl,
           requireAuth: false,
@@ -518,7 +569,7 @@ const runRegistryRead = async ({ localRoot, access, requestedReference, commandN
     return fetchRegistryJson({
       url: new URL(`/v1/packages/${encodeURIComponent(parsedReference.package.split("/")[0])}/${encodeURIComponent(parsedReference.package.split("/")[1])}/versions`, access.registryUrl),
       init: {
-        headers: buildRegistryRequestHeaders({
+        headers: await buildRegistryRequestHeaders({
           commandName,
           registryUrl: access.registryUrl,
           requireAuth: false,
@@ -543,7 +594,7 @@ const runRegistryRead = async ({ localRoot, access, requestedReference, commandN
     return fetchRegistryJson({
       url: endpoint,
       init: {
-        headers: buildRegistryRequestHeaders({
+        headers: await buildRegistryRequestHeaders({
           commandName,
           registryUrl: access.registryUrl,
           requireAuth: false,
@@ -557,7 +608,7 @@ const runRegistryRead = async ({ localRoot, access, requestedReference, commandN
     return fetchRegistryJson({
       url: new URL("/v1/whoami", access.registryUrl),
       init: {
-        headers: buildRegistryRequestHeaders({
+        headers: await buildRegistryRequestHeaders({
           commandName,
           registryUrl: access.registryUrl,
           requireAuth: true,
@@ -571,7 +622,7 @@ const runRegistryRead = async ({ localRoot, access, requestedReference, commandN
     return fetchRegistryJson({
       url: new URL(`/v1/build-submissions/${encodeURIComponent(requestedReference)}`, access.registryUrl),
       init: {
-        headers: buildRegistryRequestHeaders({
+        headers: await buildRegistryRequestHeaders({
           commandName,
           registryUrl: access.registryUrl,
           requireAuth: true,
@@ -1196,12 +1247,12 @@ const runPublicPublish = async () => {
     await runAsyncStep({
       prefix: "firebreak publish",
       label: "submitting publication",
-      action: () => postRegistryJson({
+      action: async () => postRegistryJson({
         url: new URL("/v1/publications", registryAccess.registryUrl),
         body: JSON.stringify({
           preparedPublication,
         }),
-        headers: buildRegistryRequestHeaders({
+        headers: await buildRegistryRequestHeaders({
           commandName: "publish",
           registryUrl: registryAccess.registryUrl,
           requireAuth: true,
@@ -1287,7 +1338,7 @@ const runPublicPublish = async () => {
         return postRegistryJson({
           url: new URL("/v1/build-submissions", registryAccess.registryUrl),
           body: form,
-          headers: buildRegistryRequestHeaders({
+          headers: await buildRegistryRequestHeaders({
             commandName: "publish",
             registryUrl: registryAccess.registryUrl,
             requireAuth: true,

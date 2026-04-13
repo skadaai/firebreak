@@ -512,6 +512,90 @@ const startMockLoginServer = async ({ port }) => {
   }
 }
 
+const startMockRefreshServer = async ({ port }) => {
+  let lastAuthorization = ""
+  let lastRefreshBody = ""
+  const server = http.createServer(async (request, response) => {
+    const requestUrl = new URL(request.url, `http://127.0.0.1:${port}`)
+    const body = await new Promise((resolve) => {
+      let data = ""
+      request.on("data", (chunk) => {
+        data += chunk.toString()
+      })
+      request.on("end", () => resolve(data))
+    })
+
+    if (request.method === "POST" && requestUrl.pathname === "/oauth/v2/token") {
+      lastRefreshBody = body
+      response.writeHead(200, { "content-type": "application/json" })
+      response.end(JSON.stringify({
+        access_token: "refreshed-access-token",
+        token_type: "Bearer",
+        expires_in: 3600,
+        refresh_token: "refresh-token-2",
+        scope: "openid profile email",
+      }))
+      return
+    }
+
+    if (request.method === "GET" && requestUrl.pathname === "/v1/whoami") {
+      lastAuthorization = request.headers.authorization || ""
+      if (lastAuthorization !== "Bearer refreshed-access-token") {
+        response.writeHead(401, { "content-type": "text/plain" })
+        response.end("registry authentication required")
+        return
+      }
+
+      response.writeHead(200, { "content-type": "application/json" })
+      response.end(JSON.stringify({
+        subject: {
+          subjectId: "278686723194769026",
+          displayName: "alice",
+          subjectType: "human",
+          organizationIds: ["org/firebreak"],
+          roles: ["maintainer"],
+        },
+        publishNamespaces: ["community"],
+      }))
+      return
+    }
+
+    response.writeHead(404, { "content-type": "text/plain" })
+    response.end("not found")
+  })
+
+  await new Promise((resolve, reject) => {
+    server.listen(port, "127.0.0.1", (error) => {
+      if (error) {
+        reject(error)
+        return
+      }
+
+      resolve()
+    })
+  })
+
+  return {
+    stop: async () => {
+      server.closeAllConnections()
+      await new Promise((resolve, reject) => {
+        server.close((error) => {
+          if (error) {
+            reject(error)
+            return
+          }
+
+          resolve()
+        })
+      })
+    },
+    getState: () => ({
+      lastAuthorization,
+      lastRefreshBody,
+    }),
+  }
+}
+
 test("rejects unsupported Linux architectures clearly", () => {
   const tmpRoot = makeTempRoot()
   const result = runLauncher({
@@ -923,6 +1007,52 @@ test("logs into a Zitadel-backed registry, reuses the stored session, and logs o
     assert.match(serverState.lastDeviceAuthorizationBody, /urn%3Azitadel%3Aiam%3Aorg%3Aproject%3Aid%3Afirebreak-project%3Aroles/)
     assert.match(serverState.lastTokenBody, /device_code=device-code-123/)
     assert.equal(serverState.lastAuthorization, "Bearer stored-access-token")
+  } finally {
+    await server.stop()
+  }
+})
+
+test("refreshes expired stored sessions automatically for hosted auth commands", async () => {
+  const tmpRoot = makeTempRoot()
+  const port = await allocatePort()
+  const registryUrl = `http://127.0.0.1:${port}`
+  const server = await startMockRefreshServer({ port })
+  fs.writeFileSync(path.join(tmpRoot, "auth.json"), `${JSON.stringify({
+    sessions: {
+      [registryUrl]: {
+        issuer: registryUrl,
+        clientId: "firebreak-cli",
+        accessToken: "expired-access-token",
+        refreshToken: "refresh-token-1",
+        tokenType: "Bearer",
+        scope: "openid profile email",
+        expiresAt: "2000-01-01T00:00:00.000Z",
+      },
+    },
+  }, null, 2)}\n`)
+
+  try {
+    const whoamiResult = await runLauncherAsync({
+      args: ["whoami"],
+      env: {
+        FIREBREAK_REGISTRY_URL: registryUrl,
+        FIREBREAK_LAUNCHER_STATE_ROOT: tmpRoot,
+      },
+    })
+
+    assert.equal(whoamiResult.status, 0)
+    assert.match(whoamiResult.stderr, /refreshing stored session/)
+    assert.match(whoamiResult.stdout, /subject: 278686723194769026/)
+    const refreshedAuthState = JSON.parse(fs.readFileSync(path.join(tmpRoot, "auth.json"), "utf8"))
+    assert.equal(refreshedAuthState.sessions[registryUrl].accessToken, "refreshed-access-token")
+    assert.equal(refreshedAuthState.sessions[registryUrl].refreshToken, "refresh-token-2")
+    assert.match(refreshedAuthState.sessions[registryUrl].expiresAt, /^\d{4}-\d{2}-\d{2}T/)
+
+    const serverState = server.getState()
+    assert.equal(serverState.lastAuthorization, "Bearer refreshed-access-token")
+    assert.match(serverState.lastRefreshBody, /grant_type=refresh_token/)
+    assert.match(serverState.lastRefreshBody, /refresh_token=refresh-token-1/)
+    assert.match(serverState.lastRefreshBody, /client_id=firebreak-cli/)
   } finally {
     await server.stop()
   }

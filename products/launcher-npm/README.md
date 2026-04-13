@@ -61,6 +61,7 @@ Hosted auth behavior:
 - `firebreak login` reads Zitadel login metadata from `GET /v1/meta`, runs the device-authorization flow, and stores the resulting session under `FIREBREAK_LAUNCHER_STATE_ROOT` or the default XDG state root
 - `firebreak logout` removes the stored session for the current `FIREBREAK_REGISTRY_URL`
 - `firebreak whoami`, hosted `firebreak publish`, and `firebreak publish-status` reuse the stored session automatically
+- expired stored access tokens are refreshed automatically with the stored refresh token before hosted auth commands fail
 - `FIREBREAK_AUTH_TOKEN` still overrides stored session state when it is set explicitly
 
 If `FIREBREAK_REGISTRY_STATE_ROOT` points at a registry state root with released packages, the launcher can also resolve those packages directly for local development without needing a separate service process.

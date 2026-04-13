@@ -224,15 +224,15 @@ with open(log_path, "wb") as log_file, open(normalized_log_path, "w", encoding="
 
                 compact_normalized = compact(normalized)
 
-                if attached_command_ready() and attach_ready_at is None:
-                    attach_ready_at = time.time()
-
                 if sent_first_interrupt and not saw_exit_confirm and (
                     exit_confirm_marker in normalized
                     or exit_confirm_compact in compact_normalized
                 ):
                     saw_exit_confirm = True
                     exit_confirm_seen_at = time.time()
+
+            if attach_ready_at is None and attached_command_ready():
+                attach_ready_at = time.time()
 
             now = time.time()
             if attach_ready_at is not None and not sent_first_interrupt and proc.poll() is None and now - attach_ready_at >= 2:

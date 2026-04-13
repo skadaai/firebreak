@@ -208,12 +208,12 @@ with open(log_path, "wb") as log_file, open(normalized_log_path, "w", encoding="
                     print("direct interactive Claude smoke hit a permission error", file=sys.stderr)
                     raise SystemExit(1)
 
-                if attached_command_ready() and attach_ready_at is None:
-                    attach_ready_at = time.time()
+            if attach_ready_at is None and attached_command_ready():
+                attach_ready_at = time.time()
 
-                if attach_ready_at is not None and time.time() - attach_ready_at >= 2 and proc.poll() is None:
-                    saw_interactive_attach = True
-                    break
+            if attach_ready_at is not None and time.time() - attach_ready_at >= 2 and proc.poll() is None:
+                saw_interactive_attach = True
+                break
 
             if proc.poll() is not None:
                 break

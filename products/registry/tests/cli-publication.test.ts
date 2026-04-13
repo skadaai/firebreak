@@ -87,6 +87,18 @@ describe("parseRegistryCommand", () => {
       submittedAt: "2026-04-13T00:00:00Z",
     })
   })
+
+  test("parses publish-local-release commands", () => {
+    expect(parseRegistryCommand([
+      "publish-local-release",
+      "/tmp/prepared.json",
+      "/tmp/build-result.json",
+    ])).toEqual({
+      kind: "publish-local-release",
+      publicationPath: "/tmp/prepared.json",
+      buildResultPath: "/tmp/build-result.json",
+    })
+  })
 })
 
 describe("runRegistryCli", () => {
@@ -193,5 +205,70 @@ describe("runRegistryCli", () => {
       sourceDigest: expect.any(String),
     })
     store.close()
+  })
+
+  test("publishes a local release from prepared publication and build result JSON", async () => {
+    const packageRoot = makePackageRoot()
+    const stateRoot = mkdtempSync(path.join(tmpdir(), "firebreak-registry-cli-release-state-root-"))
+    const preparedOutput: string[] = []
+
+    const prepareExitCode = await runRegistryCli([
+      "prepare-publication",
+      packageRoot,
+      "--version",
+      "0.1.0",
+      "--repository-url",
+      "https://github.com/firebreak/example",
+      "--commit",
+      "abc123def456",
+      "--system",
+      "x86_64-linux",
+      "--host-system",
+      "aarch64-darwin",
+    ], {
+      stdout: (line) => preparedOutput.push(line),
+      stderr: () => {},
+    }, {
+      FIREBREAK_REGISTRY_STATE_ROOT: stateRoot,
+    })
+
+    expect(prepareExitCode).toBe(0)
+
+    const preparedPath = path.join(stateRoot, "prepared-publication.json")
+    writeFileSync(preparedPath, preparedOutput[0]!)
+
+    const buildResultPath = path.join(stateRoot, "build-result.json")
+    writeFileSync(buildResultPath, `${JSON.stringify({
+      package: "community/example",
+      version: "0.1.0",
+      targetSystem: "x86_64-linux",
+      outputPaths: ["/nix/store/firebreak-example"],
+      outputDigests: [`sha256:${"b".repeat(64)}`],
+      sourceDigest: JSON.parse(preparedOutput[0]!).sourceRecord.sourceDigest,
+      cache: "attic",
+    }, null, 2)}\n`)
+
+    const stdout: string[] = []
+    const stderr: string[] = []
+    const publishExitCode = await runRegistryCli([
+      "publish-local-release",
+      preparedPath,
+      buildResultPath,
+    ], {
+      stdout: (line) => stdout.push(line),
+      stderr: (line) => stderr.push(line),
+    }, {
+      FIREBREAK_REGISTRY_STATE_ROOT: stateRoot,
+    })
+
+    expect(publishExitCode).toBe(0)
+    expect(stderr).toEqual([])
+    expect(JSON.parse(stdout[0]!)).toMatchObject({
+      stored: "release",
+      package: "community/example",
+      version: "0.1.0",
+      status: "published",
+      targetSystem: "x86_64-linux",
+    })
   })
 })

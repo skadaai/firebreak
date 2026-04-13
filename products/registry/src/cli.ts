@@ -8,6 +8,7 @@ import {
 import { loadRegistryConfig } from "./config"
 import { createRegistryApp } from "./http/app"
 import { preparePublication } from "./publication-preparation"
+import { publishLocalRelease, validateLocalBuildResult } from "./release-publication"
 import { registryServiceInfo } from "./service-info"
 import {
   openRegistryStateStore,
@@ -52,6 +53,11 @@ type RegistryCommand =
       kind: "record-release"
       recordPath: string
     }
+  | {
+      kind: "publish-local-release"
+      publicationPath: string
+      buildResultPath: string
+    }
   | { kind: "serve" }
 
 const usage = [
@@ -63,6 +69,7 @@ const usage = [
   "  firebreak-registry record-build <build-record.json>",
   "  firebreak-registry record-validation <validation-record.json>",
   "  firebreak-registry record-release <release-record.json>",
+  "  firebreak-registry publish-local-release <prepared-publication.json> <build-result.json>",
 ].join("\n")
 
 const defaultIo: RegistryIo = {
@@ -243,6 +250,17 @@ export const parseRegistryCommand = (argv: readonly string[]): RegistryCommand =
         recordPath: rest[0]!,
       }
     }
+    case "publish-local-release": {
+      if (rest.length !== 2) {
+        throw new Error("publish-local-release requires a prepared-publication JSON path and a build-result JSON path")
+      }
+
+      return {
+        kind: "publish-local-release",
+        publicationPath: rest[0]!,
+        buildResultPath: rest[1]!,
+      }
+    }
     default:
       throw new Error(usage)
   }
@@ -349,6 +367,15 @@ export const runRegistryCli = async (
       } finally {
         store.close()
       }
+    }
+
+    if (command.kind === "publish-local-release") {
+      io.stdout(JSON.stringify(publishLocalRelease({
+        stateRoot: config.stateRoot,
+        preparedPublication: readPreparedPublicationFile(command.publicationPath),
+        buildResult: validateLocalBuildResult(readJsonFile(command.buildResultPath)),
+      }), null, 2))
+      return 0
     }
 
     const app = createRegistryApp(config).listen({

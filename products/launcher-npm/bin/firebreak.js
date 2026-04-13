@@ -14,6 +14,7 @@ const RUNNER_ROOT_MARKERS = [
 const MONOREPO_RUNNER_PATH = ["products", "runner"]
 const MONOREPO_REGISTRY_BIN_PATH = ["products", "registry", "bin", "firebreak-registry.js"]
 const MONOREPO_BUILDER_BIN_PATH = ["products", "builder", "bin", "firebreak-builder.js"]
+const COMMUNITY_ROOT_PATH = ["community"]
 const LIBEXEC_FILES = [
   "firebreak.sh",
   "firebreak-init.sh",
@@ -25,6 +26,9 @@ const LOCAL_ONLY_COMMANDS = new Set(["", "help", "-h", "--help", "init", "doctor
 const ORA_SPINNER_NAME = "dots"
 const BUILD_SILENCE_WARNING_MS = 30000
 const BUILD_HEARTBEAT_POLL_MS = 10000
+const LOCAL_PUBLISH_AUTHOR = process.env.FIREBREAK_PUBLISH_AUTHOR || "local-dev"
+const LOCAL_PUBLISH_KEY_ID = "local-dev-unverified"
+const LOCAL_PUBLISH_SIGNATURE = "local-dev-unverified"
 const REGISTRY_PACKAGE_REF_PATTERN = /^(?<scope>[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)\/(?<name>[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?)(?:@(?<version>[^+]+))?(?:\+sha256:(?<digest>[a-f0-9]{64}))?$/u
 
 const args = process.argv.slice(2)
@@ -130,8 +134,8 @@ const resolveProductBin = (monorepoRoot, relativeSegments, label) => {
 }
 
 const maybeResolveFirebreakInputRef = (monorepoRoot, packageRoot) => {
-  const externalRoot = path.join(monorepoRoot, "external")
-  if (!packageRoot.startsWith(`${externalRoot}${path.sep}`)) {
+  const communityRoot = path.join(monorepoRoot, ...COMMUNITY_ROOT_PATH)
+  if (!packageRoot.startsWith(`${communityRoot}${path.sep}`)) {
     return ""
   }
 
@@ -560,8 +564,8 @@ const deriveDefaultBuildVersion = (packageRoot) => {
 
 const formatBuildElapsed = (startMs) => `${((Date.now() - startMs) / 1000).toFixed(1)}s`
 
-const runBuildStep = ({ label, command, commandArgs, cwd, env }) => {
-  process.stderr.write(`firebreak build: ${label}...\n`)
+const runBuildStep = ({ prefix, label, command, commandArgs, cwd, env }) => {
+  process.stderr.write(`${prefix}: ${label}...\n`)
 
   const startMs = Date.now()
 
@@ -581,7 +585,7 @@ const runBuildStep = ({ label, command, commandArgs, cwd, env }) => {
       }
 
       lastActivityMs = Date.now()
-      process.stderr.write(`firebreak build: still ${label} (${formatBuildElapsed(startMs)})\n`)
+      process.stderr.write(`${prefix}: still ${label} (${formatBuildElapsed(startMs)})\n`)
     }, BUILD_HEARTBEAT_POLL_MS)
 
     child.stdout.on("data", (chunk) => {
@@ -606,7 +610,7 @@ const runBuildStep = ({ label, command, commandArgs, cwd, env }) => {
         return
       }
 
-      process.stderr.write(`firebreak build: completed ${label} in ${formatBuildElapsed(startMs)}\n`)
+      process.stderr.write(`${prefix}: completed ${label} in ${formatBuildElapsed(startMs)}\n`)
       resolve({
         stdout,
         stderr,
@@ -615,12 +619,12 @@ const runBuildStep = ({ label, command, commandArgs, cwd, env }) => {
   })
 }
 
-const parseBuildCommand = (argv) => {
+const parsePackageActionCommand = (argv, actionName) => {
   const mutableArgs = [...argv]
   const packageRoot = mutableArgs.shift()
 
   if (!packageRoot) {
-    fail("firebreak build requires a package root path")
+    fail(`firebreak ${actionName} requires a package root path`)
   }
 
   let version = ""
@@ -655,7 +659,7 @@ const parseBuildCommand = (argv) => {
         targetSystem = value
         break
       default:
-        fail(`unsupported firebreak build flag: ${token}`)
+        fail(`unsupported firebreak ${actionName} flag: ${token}`)
     }
   }
 
@@ -677,13 +681,14 @@ const runPublicBuild = async () => {
   const monorepoRoot = resolveMonorepoRoot(localRoot)
   const registryBin = resolveProductBin(monorepoRoot, MONOREPO_REGISTRY_BIN_PATH, "registry product")
   const builderBin = resolveProductBin(monorepoRoot, MONOREPO_BUILDER_BIN_PATH, "builder product")
-  const buildCommand = parseBuildCommand(args.slice(1))
+  const buildCommand = parsePackageActionCommand(args.slice(1), "build")
   const hostSystem = resolveCurrentHostSystem()
   const firebreakInputRef = maybeResolveFirebreakInputRef(monorepoRoot, buildCommand.packageRoot)
   const preparedRoot = fs.mkdtempSync(path.join(os.tmpdir(), "firebreak-build-"))
   const preparedPublicationPath = path.join(preparedRoot, "prepared-publication.json")
 
   const prepareResult = await runBuildStep({
+    prefix: "firebreak build",
     label: "preparing publication",
     command: process.execPath,
     commandArgs: [
@@ -710,6 +715,7 @@ const runPublicBuild = async () => {
   fs.writeFileSync(preparedPublicationPath, prepareResult.stdout)
 
   const buildResult = await runBuildStep({
+    prefix: "firebreak build",
     label: "building package with Nix",
     command: process.execPath,
     commandArgs: [
@@ -732,6 +738,118 @@ const runPublicBuild = async () => {
   }
 
   process.stdout.write(buildResult.stdout)
+}
+
+const runPublicPublish = async () => {
+  const localRoot = resolveLocalRoot()
+  const monorepoRoot = resolveMonorepoRoot(localRoot)
+  const registryBin = resolveProductBin(monorepoRoot, MONOREPO_REGISTRY_BIN_PATH, "registry product")
+  const builderBin = resolveProductBin(monorepoRoot, MONOREPO_BUILDER_BIN_PATH, "builder product")
+  const publishCommand = parsePackageActionCommand(args.slice(1), "publish")
+  const hostSystem = resolveCurrentHostSystem()
+  const firebreakInputRef = maybeResolveFirebreakInputRef(monorepoRoot, publishCommand.packageRoot)
+  const workingRoot = fs.mkdtempSync(path.join(os.tmpdir(), "firebreak-publish-"))
+  const preparedPublicationPath = path.join(workingRoot, "prepared-publication.json")
+  const buildResultPath = path.join(workingRoot, "build-result.json")
+
+  const prepareResult = await runBuildStep({
+    prefix: "firebreak publish",
+    label: "preparing publication",
+    command: process.execPath,
+    commandArgs: [
+      registryBin,
+      "prepare-publication",
+      publishCommand.packageRoot,
+      "--version",
+      publishCommand.version,
+      "--repository-url",
+      publishCommand.repositoryUrl,
+      "--commit",
+      publishCommand.commit,
+      "--system",
+      publishCommand.targetSystem,
+      "--host-system",
+      hostSystem,
+    ],
+    cwd: monorepoRoot,
+    env: process.env,
+  }).catch((error) => {
+    fail(error.message || "registry preparation failed")
+  })
+
+  fs.writeFileSync(preparedPublicationPath, prepareResult.stdout)
+
+  await runBuildStep({
+    prefix: "firebreak publish",
+    label: "submitting publication",
+    command: process.execPath,
+    commandArgs: [
+      registryBin,
+      "submit-publication",
+      preparedPublicationPath,
+      "--author",
+      LOCAL_PUBLISH_AUTHOR,
+      "--author-key-id",
+      LOCAL_PUBLISH_KEY_ID,
+      "--author-signature",
+      LOCAL_PUBLISH_SIGNATURE,
+    ],
+    cwd: monorepoRoot,
+    env: process.env,
+  }).catch((error) => {
+    fail(error.message || "publication submission failed")
+  })
+
+  const buildResult = await runBuildStep({
+    prefix: "firebreak publish",
+    label: "building package with Nix",
+    command: process.execPath,
+    commandArgs: [
+      builderBin,
+      "build-local",
+      preparedPublicationPath,
+      "--target-system",
+      publishCommand.targetSystem,
+      ...(firebreakInputRef ? ["--firebreak-input-ref", firebreakInputRef] : []),
+    ],
+    cwd: monorepoRoot,
+    env: process.env,
+  }).catch((error) => {
+    fail(error.message || "local build failed")
+  })
+
+  fs.writeFileSync(buildResultPath, buildResult.stdout)
+
+  const publishResult = await runBuildStep({
+    prefix: "firebreak publish",
+    label: "publishing local release",
+    command: process.execPath,
+    commandArgs: [
+      registryBin,
+      "publish-local-release",
+      preparedPublicationPath,
+      buildResultPath,
+    ],
+    cwd: monorepoRoot,
+    env: process.env,
+  }).catch((error) => {
+    fail(error.message || "release publication failed")
+  })
+
+  const publishPayload = JSON.parse(publishResult.stdout)
+  if (publishPayload.status !== "published") {
+    const missingSystems = Array.isArray(publishPayload.missingSystems)
+      ? publishPayload.missingSystems.join(", ")
+      : "unknown"
+    fail(`firebreak publish rejected the release; missing systems: ${missingSystems}`)
+  }
+
+  if (publishCommand.jsonOutput) {
+    process.stdout.write(publishResult.stdout)
+    return
+  }
+
+  process.stdout.write(publishResult.stdout)
 }
 
 const runCommandRequiresNix = () => {
@@ -1061,6 +1179,14 @@ if (topLevelCommand === "build") {
     process.exit(0)
   }).catch((error) => {
     fail(`unexpected build error: ${error.message}`)
+  })
+  return
+}
+if (topLevelCommand === "publish") {
+  runPublicPublish().then(() => {
+    process.exit(0)
+  }).catch((error) => {
+    fail(`unexpected publish error: ${error.message}`)
   })
   return
 }

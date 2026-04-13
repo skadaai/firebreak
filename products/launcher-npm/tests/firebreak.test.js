@@ -310,3 +310,43 @@ test("build derives repository provenance and a dev version from git when explic
   assert.equal(output.package, "firebreak/example")
   assert.match(output.version, /^0\.0\.0-dev\.[a-f0-9]{12}$/)
 })
+
+test("publishes a package root through the rebuilt registry and builder products", () => {
+  const tmpRoot = makeTempRoot()
+  const packageRoot = createBuildablePackageRoot(tmpRoot)
+  const fakeNix = makeFakeBuildNixDir(tmpRoot)
+  const stateRoot = path.join(tmpRoot, "registry-state")
+
+  const result = runLauncher({
+    args: [
+      "publish",
+      packageRoot,
+      "--version",
+      "0.1.0",
+      "--repository-url",
+      "https://github.com/firebreak/example",
+      "--commit",
+      "abc123def456",
+      "--system",
+      "x86_64-linux",
+    ],
+    env: {
+      FIREBREAK_REGISTRY_STATE_ROOT: stateRoot,
+    },
+    pathEntries: [fakeNix.binDir, process.env.PATH],
+  })
+
+  assert.equal(result.status, 0)
+  assert.match(result.stderr, /firebreak publish: preparing publication/)
+  assert.match(result.stderr, /firebreak publish: submitting publication/)
+  assert.match(result.stderr, /firebreak publish: building package with Nix/)
+  assert.match(result.stderr, /firebreak publish: publishing local release/)
+  const output = JSON.parse(result.stdout)
+  assert.equal(output.package, "firebreak/example")
+  assert.equal(output.version, "0.1.0")
+  assert.equal(output.status, "published")
+  assert.equal(output.targetSystem, "x86_64-linux")
+  assert.deepEqual(output.missingSystems, [])
+  assert.equal(fs.existsSync(path.join(output.sourceSnapshotPath, "firebreak.package.json")), true)
+  assert.equal(fs.existsSync(path.join(output.sourceSnapshotPath, "tests", "smoke.nix")), true)
+})

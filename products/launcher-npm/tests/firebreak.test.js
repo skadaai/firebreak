@@ -140,6 +140,21 @@ test("fails clearly when Nix is missing for workload runs", () => {
   assert.match(result.stderr, /Nix is not installed/)
 })
 
+test("runs worker help through the packaged shell runtime without invoking nix", () => {
+  const tmpRoot = makeTempRoot()
+  const fakeNix = makeFakeNixDir(tmpRoot)
+  const result = runLauncher({
+    args: ["worker", "help"],
+    cwd: tmpRoot,
+    pathEntries: [fakeNix.binDir, process.env.PATH],
+  })
+
+  assert.equal(result.status, 0)
+  assert.match(result.stderr, /firebreak worker run/)
+  assert.equal(fs.existsSync(fakeNix.argsFile), false)
+  assert.equal(fs.existsSync(fakeNix.cwdFile), false)
+})
+
 test("runs doctor through the packaged shell runtime without invoking nix", () => {
   const tmpRoot = makeTempRoot()
   const fakeNix = makeFakeNixDir(tmpRoot)

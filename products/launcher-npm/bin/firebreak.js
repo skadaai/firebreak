@@ -16,10 +16,11 @@ const LIBEXEC_FILES = [
   "firebreak.sh",
   "firebreak-init.sh",
   "firebreak-doctor.sh",
-  "firebreak-project-config.sh"
+  "firebreak-project-config.sh",
+  "firebreak-worker.sh"
 ]
 const HELP_COMMANDS = new Set(["", "help", "-h", "--help"])
-const LOCAL_ONLY_COMMANDS = new Set(["", "help", "-h", "--help", "init", "doctor", "vms"])
+const LOCAL_ONLY_COMMANDS = new Set(["", "help", "-h", "--help", "init", "doctor", "vms", "worker"])
 const ORA_SPINNER_NAME = "dots"
 
 const args = process.argv.slice(2)

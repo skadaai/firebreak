@@ -82,6 +82,10 @@ type RegistryCommand =
       kind: "inspect"
       reference: string
     }
+  | {
+      kind: "build-submission"
+      submissionId: string
+    }
   | { kind: "serve" }
 
 const usage = [
@@ -99,6 +103,7 @@ const usage = [
   "  firebreak-registry catalog-releases [scope/name|scope/name@version]",
   "  firebreak-registry versions <scope/name>",
   "  firebreak-registry inspect <scope/name|scope/name@version>",
+  "  firebreak-registry build-submission <submission-id>",
 ].join("\n")
 
 const defaultIo: RegistryIo = {
@@ -341,6 +346,16 @@ export const parseRegistryCommand = (argv: readonly string[]): RegistryCommand =
         reference: rest[0]!,
       }
     }
+    case "build-submission": {
+      if (rest.length !== 1) {
+        throw new Error("build-submission requires a submission id")
+      }
+
+      return {
+        kind: "build-submission",
+        submissionId: rest[0]!,
+      }
+    }
     default:
       throw new Error(usage)
   }
@@ -530,6 +545,22 @@ export const runRegistryCli = async (
         const payload = store.inspectPackage(command.reference)
         if (!payload) {
           throw new Error(`unknown published Firebreak package: ${command.reference}`)
+        }
+        io.stdout(JSON.stringify(payload, null, 2))
+        return 0
+      } finally {
+        store.close()
+      }
+    }
+
+    if (command.kind === "build-submission") {
+      const store = openRegistryStateStore(config.stateRoot, {
+        reservedNamespaces: config.reservedNamespaces,
+      })
+      try {
+        const payload = store.getBuildSubmission(command.submissionId)
+        if (!payload) {
+          throw new Error(`unknown build submission: ${command.submissionId}`)
         }
         io.stdout(JSON.stringify(payload, null, 2))
         return 0

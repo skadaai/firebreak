@@ -13,10 +13,6 @@ describe("loadRegistryConfig", () => {
       auth: {
         mode: "none",
       },
-      builder: {
-        command: ["bun", "run", expect.stringContaining("/products/builder/src/main.ts")],
-        communityFirebreakInputRef: expect.stringContaining("?dir=products/runner"),
-      },
       reservedNamespaces: [],
     })
   })
@@ -42,8 +38,6 @@ describe("loadRegistryConfig", () => {
           roles: ["maintainer"],
         },
       }]),
-      FIREBREAK_REGISTRY_BUILDER_COMMAND_JSON: JSON.stringify(["node", "/tmp/firebreak-builder.js"]),
-      FIREBREAK_REGISTRY_COMMUNITY_FIREBREAK_INPUT_REF: "git+https://github.com/skadaai/firebreak?dir=products/runner",
       FIREBREAK_REGISTRY_RESERVED_NAMESPACES_JSON: JSON.stringify([{
         namespace: "community",
         owner: {
@@ -67,8 +61,6 @@ describe("loadRegistryConfig", () => {
         },
       }],
     })
-    expect(config.builder.command).toEqual(["node", "/tmp/firebreak-builder.js"])
-    expect(config.builder.communityFirebreakInputRef).toBe("git+https://github.com/skadaai/firebreak?dir=products/runner")
     expect(config.reservedNamespaces).toEqual([{
       namespace: "community",
       owner: {

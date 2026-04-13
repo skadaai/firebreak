@@ -141,6 +141,16 @@ describe("parseRegistryCommand", () => {
       reference: "community/example@0.1.0",
     })
   })
+
+  test("parses build-submission commands", () => {
+    expect(parseRegistryCommand([
+      "build-submission",
+      "submission-123",
+    ])).toEqual({
+      kind: "build-submission",
+      submissionId: "submission-123",
+    })
+  })
 })
 
 describe("runRegistryCli", () => {

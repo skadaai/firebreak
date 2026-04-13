@@ -25,6 +25,7 @@ Current commands:
 - `firebreak-registry catalog-releases [scope/name|scope/name@version]`
 - `firebreak-registry versions <scope/name>`
 - `firebreak-registry inspect <scope/name|scope/name@version>`
+- `firebreak-registry build-submission <submission-id>`
 - `firebreak-registry serve`
 
 Local development:
@@ -44,9 +45,10 @@ Current scope of the rebuilt slice:
 - health and metadata routes
 - strict package-root publication preparation
 - SQLite-backed persistence for prepared publications, build records, validation records, and release records
+- SQLite-backed persistence for build-submission records
 - source-bundle publication as `source-bundle.tar.gz` per released version
 - local release synthesis from prepared publication plus local builder output
-- hosted trusted-build publication from prepared metadata plus source bundle
+- hosted build-submission creation, claiming, and completion
 - release catalog, version listing, and inspect queries over the SQLite registry state
 - hosted HTTP catalog, inspect, version, source-bundle, and publication endpoints
 - hosted auth boundary with a narrow provider interface and a dev static-token adapter
@@ -70,16 +72,17 @@ Hosted auth model:
 - current dev adapter uses `FIREBREAK_REGISTRY_AUTH_MODE=dev-static-token`
 - `FIREBREAK_REGISTRY_DEV_TOKENS_JSON` defines temporary bearer tokens and subject identity
 - `FIREBREAK_REGISTRY_RESERVED_NAMESPACES_JSON` seeds reserved namespaces such as `community`
-- `FIREBREAK_REGISTRY_BUILDER_COMMAND_JSON` can override the trusted builder command in hosted environments and tests
-- `FIREBREAK_REGISTRY_COMMUNITY_FIREBREAK_INPUT_REF` can override the temporary Firebreak input used for `community/*` packages
 - `GET /v1/whoami` returns the authenticated subject plus publishable namespaces
+- builder workers authenticate separately with a service-account subject carrying the `builder` role
 
 Hosted release flow:
 
 - client submits prepared publication metadata through `POST /v1/publications`
-- client uploads the declared source closure and target system through `POST /v1/releases/trusted-build`
-- the registry invokes the trusted builder itself
-- end users no longer upload client-built release artifacts on the hosted path
+- client uploads the declared source closure and target system through `POST /v1/build-submissions`
+- the registry persists a build submission instead of invoking the builder inline
+- builder workers claim pending work through `POST /v1/build-submissions/claim-next`
+- builder workers report success or failure through `POST /v1/build-submissions/:id/complete`
+- end users read submission state through `GET /v1/build-submissions/:id`
 
 Old registry publication and file-state plumbing were intentionally removed instead of being carried forward.
 

@@ -167,6 +167,22 @@ describe("parseBuilderCommand", () => {
       firebreakInputRef: "path:/tmp/firebreak",
     })
   })
+
+  test("parses work commands", () => {
+    expect(parseBuilderCommand([
+      "work",
+      "--registry-url",
+      "http://127.0.0.1:3100",
+      "--once",
+      "--poll-interval-ms",
+      "250",
+    ])).toEqual({
+      kind: "work",
+      registryUrl: "http://127.0.0.1:3100",
+      once: true,
+      pollIntervalMs: 250,
+    })
+  })
 })
 
 describe("runBuilderCli", () => {

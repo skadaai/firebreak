@@ -154,6 +154,50 @@ describe("openRegistryStateStore", () => {
     expect(store.getReleaseRecord("community/example", "0.1.0")).toEqual(releaseRecord)
   })
 
+  test("persists and advances build submissions", () => {
+    const packageRoot = makePackageRoot()
+    const preparedPublication = preparePublication({
+      packageRoot,
+      version: "0.1.0",
+      repositoryUrl: "https://github.com/firebreak/example",
+      commit: "abc123def456",
+      systems: ["x86_64-linux"],
+      hostSystems: ["x86_64-linux"],
+    })
+    const { stateRoot, store } = makeStore()
+    const sourceBundlePath = path.join(stateRoot, "submission-source-bundle.tar.gz")
+    writeFileSync(sourceBundlePath, "bundle")
+
+    const submitted = store.enqueueBuildSubmission({
+      submissionId: "submission-1",
+      preparedPublication,
+      targetSystem: "x86_64-linux",
+      submittedBy: "subject/firebreak-maintainer",
+      sourceBundleDigest: `sha256:${"c".repeat(64)}`,
+      sourceBundlePath,
+      createdAt: "2026-04-13T02:00:00Z",
+    })
+
+    expect(store.getBuildSubmission("submission-1")).toEqual(submitted)
+
+    const claimed = store.claimNextBuildSubmission("subject/firebreak-builder", "2026-04-13T02:01:00Z")
+    expect(claimed).toEqual({
+      submission: expect.objectContaining({
+        submissionId: "submission-1",
+        status: "running",
+        claimedBy: "subject/firebreak-builder",
+      }),
+      preparedPublication,
+      sourceBundlePath,
+    })
+
+    expect(store.markBuildSubmissionPublished("submission-1", "2026-04-13T02:02:00Z")).toEqual(expect.objectContaining({
+      submissionId: "submission-1",
+      status: "published",
+      claimedBy: "subject/firebreak-builder",
+    }))
+  })
+
   test("lists catalog releases and inspects package metadata from persisted releases", () => {
     const packageRoot = makePackageRoot()
     const { store } = makeStore()

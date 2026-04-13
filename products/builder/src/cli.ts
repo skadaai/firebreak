@@ -3,6 +3,7 @@ import { createBuildPlan } from "./build-plan"
 import { buildPreparedPublication } from "./local-build"
 import { readPreparedPublication } from "./prepared-publication"
 import { buildPreparedPublicationFromSourceBundle } from "./source-bundle-build"
+import { runBuilderWorker } from "./worker"
 
 type BuilderIo = {
   stdout: (line: string) => void
@@ -30,6 +31,12 @@ type BuilderCommand =
       targetSystem: string
       hostSystem: string
     }
+  | {
+      kind: "work"
+      registryUrl: string
+      once: boolean
+      pollIntervalMs: number
+    }
 
 const usage = [
   "usage:",
@@ -37,6 +44,7 @@ const usage = [
   "  firebreak-builder build-local <prepared-publication.json> --target-system <system> [--firebreak-input-ref <ref>]",
   "  firebreak-builder build-source-bundle <prepared-publication.json> <source-bundle.tar.gz> --target-system <system> [--firebreak-input-ref <ref>]",
   "  firebreak-builder plan-build <scope/name@version> --target-system <system> --host-system <system>",
+  "  firebreak-builder work --registry-url <url> [--once] [--poll-interval-ms <ms>]",
 ].join("\n")
 
 const defaultIo: BuilderIo = {
@@ -86,6 +94,45 @@ export const parseBuilderCommand = (argv: readonly string[]): BuilderCommand => 
       releaseReference,
       targetSystem,
       hostSystem,
+    }
+  }
+
+  if (subcommand === "work") {
+    const mutableArgs = [...rest]
+    const registryUrl = takeFlagValue(mutableArgs, "--registry-url")
+    let once = false
+    let pollIntervalMs = 1000
+
+    const onceIndex = mutableArgs.indexOf("--once")
+    if (onceIndex !== -1) {
+      once = true
+      mutableArgs.splice(onceIndex, 1)
+    }
+
+    const pollIndex = mutableArgs.indexOf("--poll-interval-ms")
+    if (pollIndex !== -1) {
+      const value = mutableArgs[pollIndex + 1]
+      if (!value || value.startsWith("--")) {
+        throw new Error("--poll-interval-ms requires a value")
+      }
+
+      pollIntervalMs = Number.parseInt(value, 10)
+      if (!Number.isInteger(pollIntervalMs) || pollIntervalMs < 1) {
+        throw new Error("--poll-interval-ms must be a positive integer")
+      }
+
+      mutableArgs.splice(pollIndex, 2)
+    }
+
+    if (mutableArgs.length > 0) {
+      throw new Error(usage)
+    }
+
+    return {
+      kind: "work",
+      registryUrl,
+      once,
+      pollIntervalMs,
     }
   }
 
@@ -204,6 +251,16 @@ export const runBuilderCli = async (
       io.stdout(JSON.stringify(result, null, 2))
       io.stderr(`firebreak-builder: completed trusted source-bundle build for ${command.targetSystem}`)
       return 0
+    }
+
+    if (command.kind === "work") {
+      return await runBuilderWorker({
+        registryUrl: command.registryUrl,
+        once: command.once,
+        pollIntervalMs: command.pollIntervalMs,
+        io,
+        env,
+      })
     }
 
     io.stdout(JSON.stringify(createBuildPlan(command), null, 2))

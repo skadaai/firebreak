@@ -4,7 +4,10 @@ import path from "node:path"
 import { spawnSync } from "node:child_process"
 import { pathToFileURL } from "node:url"
 
-import { getVersionSourceBundlePath } from "../../../platform/contracts/lib/registry-state-layout.js"
+import {
+  getBuildSubmissionSourceBundlePath,
+  getVersionSourceBundlePath,
+} from "../../../platform/contracts/lib/registry-state-layout.js"
 import { normalizeDigest } from "../../../platform/contracts/lib/publication-records.js"
 import type { PublicationPreparation } from "./publication-preparation"
 
@@ -113,6 +116,25 @@ export const storeUploadedSourceBundle = async ({
   bundle: Blob | ArrayBuffer | Uint8Array
 }) => {
   const sourceBundlePath = getVersionSourceBundlePath(path.resolve(stateRoot), packageName, version)
+  mkdirSync(path.dirname(sourceBundlePath), { recursive: true })
+  await Bun.write(sourceBundlePath, bundle)
+  const sourceBundleDigest = toDigest(bundle instanceof Blob ? await bundle.arrayBuffer() : bundle)
+  return {
+    sourceBundlePath,
+    sourceBundleDigest,
+  }
+}
+
+export const storeUploadedBuildSubmissionSourceBundle = async ({
+  stateRoot,
+  submissionId,
+  bundle,
+}: {
+  stateRoot: string
+  submissionId: string
+  bundle: Blob | ArrayBuffer | Uint8Array
+}) => {
+  const sourceBundlePath = getBuildSubmissionSourceBundlePath(path.resolve(stateRoot), submissionId)
   mkdirSync(path.dirname(sourceBundlePath), { recursive: true })
   await Bun.write(sourceBundlePath, bundle)
   const sourceBundleDigest = toDigest(bundle instanceof Blob ? await bundle.arrayBuffer() : bundle)

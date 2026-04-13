@@ -1,5 +1,6 @@
 export * from "./lib/package-refs.js"
 export * from "./lib/publication-records.js"
 export * from "./lib/build-records.js"
+export * from "./lib/build-submissions.js"
 export * from "./lib/registry-state-layout.js"
 export * from "./lib/signatures.js"

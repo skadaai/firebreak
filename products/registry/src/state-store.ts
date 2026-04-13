@@ -1,8 +1,11 @@
 import { mkdirSync, readFileSync } from "node:fs"
+import { randomUUID } from "node:crypto"
 import path from "node:path"
 
 import { Database } from "bun:sqlite"
-import { getVersionSourceBundlePath } from "../../../platform/contracts/lib/registry-state-layout.js"
+import {
+  getVersionSourceBundlePath,
+} from "../../../platform/contracts/lib/registry-state-layout.js"
 import { parsePackageReference } from "../../../platform/contracts/lib/package-refs.js"
 
 import {
@@ -10,6 +13,7 @@ import {
   validatePackageBuildRecord,
   validateReleaseRecord,
 } from "../../../platform/contracts/lib/build-records.js"
+import { validateBuildSubmissionRecord } from "../../../platform/contracts/lib/build-submissions.js"
 import {
   validatePackageVersionRecord,
   validatePublicationRecord,
@@ -70,6 +74,25 @@ type RecordListRow = {
 type NamespaceRecordRow = {
   record_json: string
 }
+
+type BuildSubmissionRow = {
+  record_json: string
+}
+
+type InternalBuildSubmissionRow = {
+  record_json: string
+  prepared_publication_json: string
+  source_bundle_path: string
+}
+
+type PendingBuildSubmissionRow = {
+  submission_id: string
+  record_json: string
+  prepared_publication_json: string
+  source_bundle_path: string
+}
+
+type BuildSubmission = ReturnType<typeof validateBuildSubmissionRecord>
 
 const createSchema = (db: Database) => {
   db.exec(`
@@ -144,6 +167,25 @@ const createSchema = (db: Database) => {
       PRIMARY KEY (namespace)
     );
 
+    CREATE TABLE IF NOT EXISTS build_submission_records (
+      submission_id TEXT NOT NULL,
+      package_name TEXT NOT NULL,
+      version TEXT NOT NULL,
+      target_system TEXT NOT NULL,
+      status TEXT NOT NULL,
+      submitted_by TEXT NOT NULL,
+      claimed_by TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      source_digest TEXT NOT NULL,
+      source_bundle_digest TEXT NOT NULL,
+      failure_reason TEXT,
+      prepared_publication_json TEXT NOT NULL,
+      source_bundle_path TEXT NOT NULL,
+      record_json TEXT NOT NULL,
+      PRIMARY KEY (submission_id)
+    );
+
     CREATE INDEX IF NOT EXISTS idx_package_versions_package_name
       ON package_versions (package_name);
 
@@ -152,6 +194,9 @@ const createSchema = (db: Database) => {
 
     CREATE INDEX IF NOT EXISTS idx_namespace_records_owner_external_id
       ON namespace_records (owner_external_id);
+
+    CREATE INDEX IF NOT EXISTS idx_build_submission_records_status_created_at
+      ON build_submission_records (status, created_at);
   `)
 }
 
@@ -277,6 +322,10 @@ const buildResolvedLaunch = ({
 
 export const readPreparedPublicationFile = (filePath: string): PublicationPreparation => (
   JSON.parse(readFileSync(filePath, "utf8")) as PublicationPreparation
+)
+
+const readPreparedPublicationFileFromJson = (value: string): PublicationPreparation => (
+  JSON.parse(value) as PublicationPreparation
 )
 
 export const submitPreparedPublication = (
@@ -436,6 +485,37 @@ export const openRegistryStateStore = (
       record_json = excluded.record_json
   `)
 
+  const insertBuildSubmissionStatement = db.prepare(`
+    INSERT INTO build_submission_records (
+      submission_id,
+      package_name,
+      version,
+      target_system,
+      status,
+      submitted_by,
+      claimed_by,
+      created_at,
+      updated_at,
+      source_digest,
+      source_bundle_digest,
+      failure_reason,
+      prepared_publication_json,
+      source_bundle_path,
+      record_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `)
+
+  const updateBuildSubmissionStatement = db.prepare(`
+    UPDATE build_submission_records
+    SET
+      status = ?,
+      claimed_by = ?,
+      updated_at = ?,
+      failure_reason = ?,
+      record_json = ?
+    WHERE submission_id = ?
+  `)
+
   const persistPublicationTransaction = db.transaction((submittedPublication: SubmittedPublication) => {
     const packageVersionPackageName = requirePackageName(
       submittedPublication.packageVersionRecord.package,
@@ -522,6 +602,26 @@ export const openRegistryStateStore = (
     WHERE namespace = ?
   `)
 
+  const getBuildSubmissionStatement = db.query<BuildSubmissionRow, [string]>(`
+    SELECT record_json
+    FROM build_submission_records
+    WHERE submission_id = ?
+  `)
+
+  const getInternalBuildSubmissionStatement = db.query<InternalBuildSubmissionRow, [string]>(`
+    SELECT record_json, prepared_publication_json, source_bundle_path
+    FROM build_submission_records
+    WHERE submission_id = ?
+  `)
+
+  const getPendingBuildSubmissionStatement = db.query<PendingBuildSubmissionRow, []>(`
+    SELECT submission_id, record_json, prepared_publication_json, source_bundle_path
+    FROM build_submission_records
+    WHERE status = 'submitted'
+    ORDER BY created_at ASC
+    LIMIT 1
+  `)
+
   const listPublishedStableReleaseRecordsStatement = db.query<ReleaseListRow, []>(`
     SELECT package_name, version, record_json
     FROM release_records
@@ -554,6 +654,94 @@ export const openRegistryStateStore = (
     return value
   }
 
+  const persistBuildSubmission = ({
+    submission,
+    preparedPublication,
+    sourceBundlePath,
+  }: {
+    submission: BuildSubmission
+    preparedPublication: PublicationPreparation
+    sourceBundlePath: string
+  }) => {
+    insertBuildSubmissionStatement.run(
+      submission.submissionId,
+      requirePackageName(submission.package, "build submission"),
+      submission.version,
+      submission.targetSystem,
+      submission.status,
+      submission.submittedBy,
+      submission.claimedBy,
+      submission.createdAt,
+      submission.updatedAt,
+      submission.sourceDigest,
+      submission.sourceBundleDigest,
+      submission.failureReason,
+      serializeRecord(preparedPublication),
+      sourceBundlePath,
+      serializeRecord(submission),
+    )
+  }
+
+  const claimNextBuildSubmissionTransaction = db.transaction((claimedBy: string, updatedAt: string) => {
+    const pendingRow = getPendingBuildSubmissionStatement.get()
+    if (!pendingRow) {
+      return null
+    }
+
+    const currentSubmission = validateBuildSubmissionRecord(JSON.parse(pendingRow.record_json))
+    const runningSubmission = validateBuildSubmissionRecord({
+      ...currentSubmission,
+      status: "running",
+      claimedBy,
+      updatedAt,
+    })
+
+    updateBuildSubmissionStatement.run(
+      runningSubmission.status,
+      runningSubmission.claimedBy,
+      runningSubmission.updatedAt,
+      runningSubmission.failureReason,
+      serializeRecord(runningSubmission),
+      runningSubmission.submissionId,
+    )
+
+    return {
+      submission: runningSubmission,
+      preparedPublication: readPreparedPublicationFileFromJson(pendingRow.prepared_publication_json),
+      sourceBundlePath: pendingRow.source_bundle_path,
+    }
+  })
+
+  const updateBuildSubmissionStatus = ({
+    current,
+    status,
+    updatedAt,
+    failureReason,
+  }: {
+    current: BuildSubmission
+    status: "failed" | "published"
+    updatedAt: string
+    failureReason: string | null
+  }) => {
+    const nextSubmission = validateBuildSubmissionRecord({
+      ...current,
+      status,
+      updatedAt,
+      failureReason,
+    })
+
+    updateBuildSubmissionStatement.run(
+      nextSubmission.status,
+      nextSubmission.claimedBy,
+      nextSubmission.updatedAt,
+      nextSubmission.failureReason,
+      serializeRecord(nextSubmission),
+      nextSubmission.submissionId,
+    )
+
+    return nextSubmission
+  }
+
   const initializeReservedNamespace = (record: NamespaceRecord) => {
     const current = getNamespaceRecordStatement.get(record.namespace)
     if (!current) {
@@ -584,6 +772,96 @@ export const openRegistryStateStore = (
 
     persistPreparedPublication(submittedPublication: SubmittedPublication) {
       persistPublicationTransaction(submittedPublication)
+    },
+
+    enqueueBuildSubmission({
+      submissionId = randomUUID(),
+      preparedPublication,
+      targetSystem,
+      submittedBy,
+      sourceBundleDigest,
+      sourceBundlePath,
+      createdAt = new Date().toISOString(),
+    }: {
+      submissionId?: string
+      preparedPublication: PublicationPreparation
+      targetSystem: string
+      submittedBy: string
+      sourceBundleDigest: string
+      sourceBundlePath: string
+      createdAt?: string
+    }) {
+      const submission = validateBuildSubmissionRecord({
+        submissionId,
+        package: requirePackageName(preparedPublication.packageVersionRecord.package, "prepared publication"),
+        version: preparedPublication.packageVersionRecord.version,
+        sourceDigest: preparedPublication.sourceRecord.sourceDigest,
+        sourceBundleDigest,
+        targetSystem,
+        status: "submitted",
+        submittedBy,
+        claimedBy: null,
+        createdAt,
+        updatedAt: createdAt,
+        failureReason: null,
+      })
+
+      persistBuildSubmission({
+        submission,
+        preparedPublication,
+        sourceBundlePath,
+      })
+      return submission
+    },
+
+    getBuildSubmission(submissionId: string) {
+      const row = getBuildSubmissionStatement.get(submissionId)
+      return row ? validateBuildSubmissionRecord(JSON.parse(row.record_json)) : null
+    },
+
+    getBuildSubmissionMaterials(submissionId: string) {
+      const row = getInternalBuildSubmissionStatement.get(submissionId)
+      if (!row) {
+        return null
+      }
+
+      return {
+        submission: validateBuildSubmissionRecord(JSON.parse(row.record_json)),
+        preparedPublication: readPreparedPublicationFileFromJson(row.prepared_publication_json),
+        sourceBundlePath: row.source_bundle_path,
+      }
+    },
+
+    claimNextBuildSubmission(claimedBy: string, updatedAt = new Date().toISOString()) {
+      return claimNextBuildSubmissionTransaction(claimedBy, updatedAt)
+    },
+
+    markBuildSubmissionFailed(submissionId: string, failureReason: string, updatedAt = new Date().toISOString()) {
+      const row = getBuildSubmissionStatement.get(submissionId)
+      if (!row) {
+        throw new Error(`unknown build submission: ${submissionId}`)
+      }
+
+      return updateBuildSubmissionStatus({
+        current: validateBuildSubmissionRecord(JSON.parse(row.record_json)),
+        status: "failed",
+        updatedAt,
+        failureReason,
+      })
+    },
+
+    markBuildSubmissionPublished(submissionId: string, updatedAt = new Date().toISOString()) {
+      const row = getBuildSubmissionStatement.get(submissionId)
+      if (!row) {
+        throw new Error(`unknown build submission: ${submissionId}`)
+      }
+
+      return updateBuildSubmissionStatus({
+        current: validateBuildSubmissionRecord(JSON.parse(row.record_json)),
+        status: "published",
+        updatedAt,
+        failureReason: null,
+      })
     },
 
     getPackageVersion(packageName: string, version: string) {

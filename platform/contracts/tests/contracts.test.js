@@ -5,6 +5,7 @@ import {
   classifyReference,
   formatPackageReference,
   parsePackageReference,
+  validateBuildSubmissionRecord,
   validateGuestArtifactRecord,
   validateHostValidationRecord,
   validatePackageBuildRecord,
@@ -183,6 +184,26 @@ test("validates build and release records", () => {
   assert.equal(releaseRecord.launch.packageName, "firebreak-codex")
   assert.equal(releaseRecord.sourceBundleDigest, digestB)
   assert.equal(releaseRecord.deprecation.replacementReference, "openai/codex")
+})
+
+test("validates build submission records", () => {
+  const buildSubmissionRecord = validateBuildSubmissionRecord({
+    submissionId: "submission-123",
+    package: "community/codex",
+    version: "1.2.3",
+    sourceDigest: digestA,
+    sourceBundleDigest: digestB,
+    targetSystem: "x86_64-linux",
+    status: "running",
+    submittedBy: "subject/firebreak-maintainer",
+    claimedBy: "subject/firebreak-builder",
+    createdAt: "2026-04-13T12:00:00Z",
+    updatedAt: "2026-04-13T12:01:00Z",
+    failureReason: null,
+  })
+
+  assert.equal(buildSubmissionRecord.status, "running")
+  assert.equal(buildSubmissionRecord.claimedBy, "subject/firebreak-builder")
 })
 
 test("fails clearly on invalid digests", () => {

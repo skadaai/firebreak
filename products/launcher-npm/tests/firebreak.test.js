@@ -10,9 +10,12 @@ const { spawn, spawnSync } = require("node:child_process")
 const launcherRoot = path.resolve(__dirname, "..")
 const runnerRoot = path.resolve(launcherRoot, "..", "runner")
 const registryRoot = path.resolve(launcherRoot, "..", "registry")
+const builderRoot = path.resolve(launcherRoot, "..", "builder")
 const launcherBin = path.join(launcherRoot, "bin", "firebreak.js")
 const registryMain = path.join(registryRoot, "src", "main.ts")
+const builderMain = path.join(builderRoot, "src", "main.ts")
 const REGISTRY_AUTH_TOKEN = "firebreak-dev-token"
+const BUILDER_AUTH_TOKEN = "firebreak-builder-token"
 
 const makeTempRoot = () => fs.mkdtempSync(path.join(os.tmpdir(), "firebreak-launcher-test-"))
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
@@ -212,16 +215,28 @@ const startRegistryServer = async ({ stateRoot, port, pathEntries = [] }) => {
       FIREBREAK_REGISTRY_HOST: "127.0.0.1",
       FIREBREAK_REGISTRY_PORT: String(port),
       FIREBREAK_REGISTRY_AUTH_MODE: "dev-static-token",
-      FIREBREAK_REGISTRY_DEV_TOKENS_JSON: JSON.stringify([{
-        token: REGISTRY_AUTH_TOKEN,
-        subject: {
-          subjectId: "subject/firebreak-maintainer",
-          displayName: "Firebreak Maintainer",
-          subjectType: "human",
-          organizationIds: ["org/firebreak"],
-          roles: ["maintainer"],
+      FIREBREAK_REGISTRY_DEV_TOKENS_JSON: JSON.stringify([
+        {
+          token: REGISTRY_AUTH_TOKEN,
+          subject: {
+            subjectId: "subject/firebreak-maintainer",
+            displayName: "Firebreak Maintainer",
+            subjectType: "human",
+            organizationIds: ["org/firebreak"],
+            roles: ["maintainer"],
+          },
         },
-      }]),
+        {
+          token: BUILDER_AUTH_TOKEN,
+          subject: {
+            subjectId: "subject/firebreak-builder",
+            displayName: "Firebreak Builder",
+            subjectType: "service-account",
+            organizationIds: ["org/firebreak"],
+            roles: ["builder"],
+          },
+        },
+      ]),
       FIREBREAK_REGISTRY_RESERVED_NAMESPACES_JSON: JSON.stringify([{
         namespace: "firebreak",
         owner: {
@@ -261,6 +276,45 @@ const startRegistryServer = async ({ stateRoot, port, pathEntries = [] }) => {
   })
 
   await ready
+
+  return {
+    stop: async () => {
+      child.kill("SIGTERM")
+      await once(child, "exit")
+    },
+  }
+}
+
+const startBuilderWorker = async ({ registryUrl, pathEntries = [] }) => {
+  const effectivePath = pathEntries.length > 0
+    ? pathEntries.join(path.delimiter)
+    : process.env.PATH
+
+  const child = spawn("bun", ["run", builderMain, "work", "--registry-url", registryUrl, "--poll-interval-ms", "50"], {
+    cwd: builderRoot,
+    env: {
+      ...process.env,
+      PATH: effectivePath,
+      FIREBREAK_BUILDER_REGISTRY_TOKEN: BUILDER_AUTH_TOKEN,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  })
+
+  let stderr = ""
+  child.stderr.on("data", (chunk) => {
+    stderr += chunk.toString()
+  })
+
+  const exited = new Promise((_, reject) => {
+    child.on("exit", (code) => {
+      reject(new Error(`builder exited early with code ${code}\nstderr:\n${stderr}`))
+    })
+  })
+
+  await Promise.race([
+    new Promise((resolve) => setTimeout(resolve, 200)),
+    exited,
+  ])
 
   return {
     stop: async () => {
@@ -524,6 +578,10 @@ test("publishes and resolves packages through FIREBREAK_REGISTRY_URL", async () 
     pathEntries: [fakeNix.binDir, process.env.PATH],
   })
   const registryUrl = `http://127.0.0.1:${port}`
+  const builder = await startBuilderWorker({
+    registryUrl,
+    pathEntries: [fakeNix.binDir, process.env.PATH],
+  })
 
   try {
     const publishResult = runLauncher({
@@ -548,8 +606,14 @@ test("publishes and resolves packages through FIREBREAK_REGISTRY_URL", async () 
 
     assert.equal(publishResult.status, 0)
     assert.match(publishResult.stderr, /packing publication source/)
-    assert.match(publishResult.stderr, /requesting trusted release/)
+    assert.match(publishResult.stderr, /submitting trusted build/)
+    assert.match(publishResult.stderr, /waiting for trusted builder/)
+    assert.match(publishResult.stderr, /submission .* is submitted/)
+    assert.match(publishResult.stderr, /submission .* is running|submission .* is published/)
     assert.doesNotMatch(publishResult.stderr, /building package with Nix/)
+    const publishedPayload = JSON.parse(publishResult.stdout)
+    assert.equal(publishedPayload.status, "published")
+    assert.match(publishedPayload.submissionId, /.+/)
 
     const versionsResult = runLauncher({
       args: ["versions", "firebreak/example"],
@@ -597,7 +661,20 @@ test("publishes and resolves packages through FIREBREAK_REGISTRY_URL", async () 
     assert.equal(whoamiResult.status, 0)
     assert.match(whoamiResult.stdout, /subject: subject\/firebreak-maintainer/)
     assert.match(whoamiResult.stdout, /publish namespaces: firebreak/)
+
+    const publishStatusResult = runLauncher({
+      args: ["publish-status", publishedPayload.submissionId],
+      env: {
+        FIREBREAK_REGISTRY_URL: registryUrl,
+        FIREBREAK_AUTH_TOKEN: REGISTRY_AUTH_TOKEN,
+      },
+      pathEntries: [fakeNix.binDir, process.env.PATH],
+    })
+
+    assert.equal(publishStatusResult.status, 0)
+    assert.match(publishStatusResult.stdout, /status: published/)
   } finally {
+    await builder.stop()
     await registry.stop()
   }
 })

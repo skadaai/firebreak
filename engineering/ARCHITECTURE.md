@@ -17,7 +17,7 @@ Firebreak is now organized as a multi-product monorepo.
   - namespace ownership records
   - public package publication intake
   - hosted auth boundary and namespace publication authorization
-  - trusted hosted build orchestration from submitted source bundles
+  - persisted hosted build-submission records and status
   - source-closure capture and provenance records
   - source-bundle publication for released package versions
   - registry state inspection and listing
@@ -25,6 +25,7 @@ Firebreak is now organized as a multi-product monorepo.
 - [`products/builder/`](../products/builder): Firebreak trusted builder product
   - guest artifact records
   - per-version build and validation records
+  - build-submission worker execution against the registry API
   - stable release gating for declared support matrices
 - [`platform/contracts/`](../platform/contracts): shared cross-product contract library
   - package reference grammar and parsing

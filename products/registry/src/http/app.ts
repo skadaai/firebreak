@@ -1,15 +1,26 @@
+import { randomUUID } from "node:crypto"
+
 import { Elysia, t } from "elysia"
 
 import type { RegistryConfig } from "../config"
-import { createRegistryAuthProvider, requireAuthenticatedSubject } from "../auth"
+import {
+  createRegistryAuthProvider,
+  requireAuthenticatedSubject,
+  requireSubjectRole,
+  subjectHasRole,
+} from "../auth"
 import { findPublishableNamespaces, requireNamespacePublishAuthorization } from "../authorization"
+import { publishUploadedLocalRelease, validateLocalBuildResult } from "../release-publication"
 import { registryServiceInfo } from "../service-info"
 import {
   openRegistryStateStore,
   submitPreparedPublication,
 } from "../state-store"
-import { buildSourceBundleHttpFlakeRef, buildSourceBundleUrlPath } from "../source-bundle"
-import { publishTrustedBuildFromSourceBundle } from "../trusted-build"
+import {
+  buildSourceBundleHttpFlakeRef,
+  buildSourceBundleUrlPath,
+  storeUploadedBuildSubmissionSourceBundle,
+} from "../source-bundle"
 
 const buildHealthPayload = (config: RegistryConfig) => ({
   status: "ok",
@@ -60,6 +71,12 @@ const requirePackageVersion = ({
 const unauthorized = (message: string) => new Response(message, { status: 401 })
 const forbidden = (message: string) => new Response(message, { status: 403 })
 const badRequest = (message: string) => new Response(message, { status: 400 })
+const notFound = (message: string) => new Response(message, { status: 404 })
+
+const requireBuilderSubject = (
+  authProvider: ReturnType<typeof createRegistryAuthProvider>,
+  request: Request,
+) => requireSubjectRole(requireAuthenticatedSubject(authProvider, request), "builder")
 
 export const createRegistryApp = (config: RegistryConfig) => {
   const authProvider = createRegistryAuthProvider(config.auth)
@@ -225,7 +242,7 @@ export const createRegistryApp = (config: RegistryConfig) => {
             return badRequest(message)
           }
         })
-        .post("/releases/trusted-build", async ({ request }) => {
+        .post("/build-submissions", async ({ request }) => {
           if (authProvider.mode === "none") {
             return badRequest("registry auth is not configured")
           }
@@ -253,27 +270,177 @@ export const createRegistryApp = (config: RegistryConfig) => {
           }
 
           try {
+            const submissionId = randomUUID()
             const preparedPublication = JSON.parse(preparedPublicationField)
             requireNamespacePublishAuthorization({
               subject,
               packageName: preparedPublication.packageVersionRecord.package,
               namespaceRecord: withStore(config, (store) => store.getNamespaceRecord(preparedPublication.packageVersionRecord.package.split("/")[0]!)),
             })
-            const result = await publishTrustedBuildFromSourceBundle({
-              config,
-              preparedPublication,
-              sourceBundle,
-              targetSystem: targetSystemField,
+            const storedSourceBundle = await storeUploadedBuildSubmissionSourceBundle({
+              stateRoot: config.stateRoot,
+              submissionId,
+              bundle: sourceBundle,
             })
 
-            return result
+            return withStore(config, (store) => store.enqueueBuildSubmission({
+              submissionId,
+              preparedPublication,
+              targetSystem: targetSystemField,
+              submittedBy: subject.subjectId,
+              sourceBundleDigest: storedSourceBundle.sourceBundleDigest,
+              sourceBundlePath: storedSourceBundle.sourceBundlePath,
+            }))
           } catch (error) {
-            const message = error instanceof Error ? error.message : "release publication failed"
+            const message = error instanceof Error ? error.message : "build submission failed"
             if (message.includes("is not allowed to publish") || message.includes("unknown namespace")) {
               return forbidden(message)
             }
 
             return badRequest(message)
+          }
+        })
+        .get("/build-submissions/:submissionId", ({ params, request }) => {
+          if (authProvider.mode === "none") {
+            return badRequest("registry auth is not configured")
+          }
+
+          let subject
+          try {
+            subject = requireAuthenticatedSubject(authProvider, request)
+          } catch (error) {
+            return unauthorized(error instanceof Error ? error.message : "registry authentication required")
+          }
+
+          const submission = withStore(config, (store) => store.getBuildSubmission(params.submissionId))
+          if (!submission) {
+            return notFound(`unknown build submission: ${params.submissionId}`)
+          }
+
+          if (!subjectHasRole(subject, "builder")) {
+            try {
+              requireNamespacePublishAuthorization({
+                subject,
+                packageName: submission.package,
+                namespaceRecord: withStore(config, (store) => store.getNamespaceRecord(submission.package.split("/")[0]!)),
+              })
+            } catch (error) {
+              return forbidden(error instanceof Error ? error.message : "build submission access denied")
+            }
+          }
+
+          return submission
+        })
+        .post("/build-submissions/claim-next", ({ request }) => {
+          if (authProvider.mode === "none") {
+            return badRequest("registry auth is not configured")
+          }
+
+          try {
+            const subject = requireBuilderSubject(authProvider, request)
+            const claimed = withStore(config, (store) => store.claimNextBuildSubmission(subject.subjectId))
+            if (!claimed) {
+              return new Response(null, { status: 204 })
+            }
+
+            return {
+              submission: claimed.submission,
+              preparedPublication: claimed.preparedPublication,
+              sourceBundleUrl: new URL(
+                `/v1/build-submissions/${encodeURIComponent(claimed.submission.submissionId)}/source-bundle.tar.gz`,
+                request.url,
+              ).toString(),
+            }
+          } catch (error) {
+            const message = error instanceof Error ? error.message : "builder authentication required"
+            if (message.includes("missing required role")) {
+              return forbidden(message)
+            }
+
+            return unauthorized(message)
+          }
+        })
+        .get("/build-submissions/:submissionId/source-bundle.tar.gz", ({ params, request }) => {
+          if (authProvider.mode === "none") {
+            return badRequest("registry auth is not configured")
+          }
+
+          try {
+            requireBuilderSubject(authProvider, request)
+          } catch (error) {
+            const message = error instanceof Error ? error.message : "builder authentication required"
+            if (message.includes("missing required role")) {
+              return forbidden(message)
+            }
+
+            return unauthorized(message)
+          }
+
+          const materials = withStore(config, (store) => store.getBuildSubmissionMaterials(params.submissionId))
+          if (!materials) {
+            return notFound(`unknown build submission: ${params.submissionId}`)
+          }
+
+          return new Response(Bun.file(materials.sourceBundlePath), {
+            headers: {
+              "content-type": "application/gzip",
+            },
+          })
+        })
+        .post("/build-submissions/:submissionId/complete", async ({ params, request }) => {
+          if (authProvider.mode === "none") {
+            return badRequest("registry auth is not configured")
+          }
+
+          try {
+            requireBuilderSubject(authProvider, request)
+          } catch (error) {
+            const message = error instanceof Error ? error.message : "builder authentication required"
+            if (message.includes("missing required role")) {
+              return forbidden(message)
+            }
+
+            return unauthorized(message)
+          }
+
+          try {
+            const body = await request.json() as {
+              status: "failed" | "published"
+              failureReason?: string
+              buildResult?: unknown
+            }
+
+            if (body.status === "failed") {
+              if (!body.failureReason || body.failureReason.length === 0) {
+                return badRequest("failed build submission completion requires failureReason")
+              }
+
+              const failureReason = body.failureReason
+              return withStore(config, (store) => store.markBuildSubmissionFailed(
+                params.submissionId,
+                failureReason,
+              ))
+            }
+
+            const materials = withStore(config, (store) => store.getBuildSubmissionMaterials(params.submissionId))
+            if (!materials) {
+              return notFound(`unknown build submission: ${params.submissionId}`)
+            }
+
+            const release = await publishUploadedLocalRelease({
+              stateRoot: config.stateRoot,
+              preparedPublication: materials.preparedPublication,
+              buildResult: validateLocalBuildResult(body.buildResult),
+              sourceBundle: Bun.file(materials.sourceBundlePath),
+            })
+            const submission = withStore(config, (store) => store.markBuildSubmissionPublished(params.submissionId))
+
+            return {
+              submission,
+              release,
+            }
+          } catch (error) {
+            return badRequest(error instanceof Error ? error.message : "build submission completion failed")
           }
         }),
     )

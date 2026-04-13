@@ -22,10 +22,11 @@ const LIBEXEC_FILES = [
   "firebreak-project-config.sh"
 ]
 const HELP_COMMANDS = new Set(["", "help", "-h", "--help"])
-const LOCAL_ONLY_COMMANDS = new Set(["", "help", "-h", "--help", "init", "doctor", "vms", "search", "inspect", "versions", "whoami"])
+const LOCAL_ONLY_COMMANDS = new Set(["", "help", "-h", "--help", "init", "doctor", "vms", "search", "inspect", "versions", "whoami", "publish-status"])
 const ORA_SPINNER_NAME = "dots"
 const BUILD_SILENCE_WARNING_MS = 30000
 const BUILD_HEARTBEAT_POLL_MS = 10000
+const BUILD_SUBMISSION_POLL_MS = 1000
 const LOCAL_PUBLISH_AUTHOR = process.env.FIREBREAK_PUBLISH_AUTHOR || "local-dev"
 const LOCAL_PUBLISH_KEY_ID = "local-dev-unverified"
 const LOCAL_PUBLISH_SIGNATURE = "local-dev-unverified"
@@ -429,6 +430,19 @@ const runRegistryRead = async ({ localRoot, access, requestedReference, commandN
     })
   }
 
+  if (commandName === "build-submission") {
+    return fetchRegistryJson({
+      url: new URL(`/v1/build-submissions/${encodeURIComponent(requestedReference)}`, access.registryUrl),
+      init: {
+        headers: buildRegistryRequestHeaders({
+          commandName,
+          requireAuth: true,
+        }),
+      },
+      failureMessage: "registry build submission query failed",
+    })
+  }
+
   fail(`unsupported registry read command: ${commandName}`)
 }
 
@@ -731,6 +745,60 @@ const parsePackageActionCommand = (argv, actionName) => {
   }
 }
 
+const sleep = async (delayMs) => {
+  await new Promise((resolve) => setTimeout(resolve, delayMs))
+}
+
+const waitForBuildSubmission = async ({ localRoot, access, submissionId }) => {
+  let lastStatus = ""
+
+  while (true) {
+    const submission = await runRegistryRead({
+      localRoot,
+      access,
+      requestedReference: submissionId,
+      commandName: "build-submission",
+      commandArgs: ["build-submission", submissionId],
+    })
+
+    if (submission.status !== lastStatus) {
+      lastStatus = submission.status
+      process.stderr.write(`firebreak publish: submission ${submissionId} is ${submission.status}\n`)
+    }
+
+    if (submission.status === "published") {
+      return submission
+    }
+
+    if (submission.status === "failed") {
+      fail(`firebreak publish failed: ${submission.failureReason || "trusted builder failed"}`)
+    }
+
+    await sleep(BUILD_SUBMISSION_POLL_MS)
+  }
+}
+
+const buildPublishedReleaseSummary = async ({ localRoot, access, submission }) => {
+  const inspectPayload = await runRegistryRead({
+    localRoot,
+    access,
+    requestedReference: `${submission.package}@${submission.version}`,
+    commandName: "inspect",
+    commandArgs: ["inspect", `${submission.package}@${submission.version}`],
+  })
+  const release = inspectPayload.releaseRecord || {}
+
+  return {
+    package: submission.package,
+    version: submission.version,
+    status: release.status || submission.status,
+    targetSystem: submission.targetSystem,
+    sourceBundleDigest: release.sourceBundleDigest || submission.sourceBundleDigest,
+    missingSystems: Array.isArray(release.missingSystems) ? release.missingSystems : [],
+    submissionId: submission.submissionId,
+  }
+}
+
 const runPublicBuild = async () => {
   const localRoot = resolveLocalRoot()
   const monorepoRoot = resolveMonorepoRoot(localRoot)
@@ -941,9 +1009,9 @@ const runPublicPublish = async () => {
       fail(error.message || "source bundle creation failed")
     })
 
-    publishPayload = await runAsyncStep({
+    const buildSubmission = await runAsyncStep({
       prefix: "firebreak publish",
-      label: "requesting trusted release",
+      label: "submitting trusted build",
       action: async () => {
         const form = new FormData()
         form.set("preparedPublication", fs.readFileSync(preparedPublicationPath, "utf8"))
@@ -951,17 +1019,36 @@ const runPublicPublish = async () => {
         form.set("sourceBundle", new Blob([fs.readFileSync(sourceBundlePath)]), "source-bundle.tar.gz")
 
         return postRegistryJson({
-          url: new URL("/v1/releases/trusted-build", registryAccess.registryUrl),
+          url: new URL("/v1/build-submissions", registryAccess.registryUrl),
           body: form,
           headers: buildRegistryRequestHeaders({
             commandName: "publish",
             requireAuth: true,
           }),
-          failureMessage: "trusted release publication failed",
+          failureMessage: "trusted build submission failed",
         })
       },
     }).catch((error) => {
-      fail(error.message || "trusted release publication failed")
+      fail(error.message || "trusted build submission failed")
+    })
+
+    publishPayload = await runAsyncStep({
+      prefix: "firebreak publish",
+      label: "waiting for trusted builder",
+      action: async () => {
+        const submission = await waitForBuildSubmission({
+          localRoot,
+          access: registryAccess,
+          submissionId: buildSubmission.submissionId,
+        })
+        return buildPublishedReleaseSummary({
+          localRoot,
+          access: registryAccess,
+          submission,
+        })
+      },
+    }).catch((error) => {
+      fail(error.message || "trusted build wait failed")
     })
   }
 
@@ -1108,6 +1195,25 @@ const runWhoamiCommand = async () => {
     `organizations: ${(payload.subject?.organizationIds || []).join(", ") || "none"}`,
     `publish namespaces: ${(payload.publishNamespaces || []).join(", ") || "none"}`,
   ].join("\n") + "\n")
+}
+
+const runPublishStatusCommand = async () => {
+  const { reference, jsonOutput } = parseJsonOutputFlag(args.slice(1), "publish-status")
+  await runRegistryReadCommand({
+    commandName: "build-submission",
+    requestedReference: reference,
+    commandArgs: ["build-submission", reference],
+    jsonOutput,
+    renderText: (payload) => [
+      `submission: ${payload.submissionId}`,
+      `package: ${payload.package}@${payload.version}`,
+      `target system: ${payload.targetSystem}`,
+      `status: ${payload.status}`,
+      `submitted by: ${payload.submittedBy}`,
+      `claimed by: ${payload.claimedBy || "unclaimed"}`,
+      `failure: ${payload.failureReason || "none"}`,
+    ].join("\n") + "\n",
+  })
 }
 
 const runCommandRequiresNix = () => {
@@ -1471,6 +1577,14 @@ if (topLevelCommand === "whoami") {
     process.exit(0)
   }).catch((error) => {
     fail(`unexpected whoami error: ${error.message}`)
+  })
+  return
+}
+if (topLevelCommand === "publish-status") {
+  runPublishStatusCommand().then(() => {
+    process.exit(0)
+  }).catch((error) => {
+    fail(`unexpected publish-status error: ${error.message}`)
   })
   return
 }

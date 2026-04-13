@@ -18,6 +18,7 @@ Current user-facing behavior:
 - `npx firebreak search <term>`
 - `npx firebreak inspect <scope/name|scope/name@version>`
 - `npx firebreak versions <scope/name>`
+- `npx firebreak publish-status <submission-id>`
 - `npx firebreak whoami`
 - `npx firebreak run <workload>`
 - `npx firebreak run scope/name`
@@ -36,7 +37,8 @@ Current `publish` behavior:
 - submits publication metadata either to `FIREBREAK_REGISTRY_URL` or to the local `FIREBREAK_REGISTRY_STATE_ROOT`
 - performs the same local build path as `firebreak build` only when publishing to a local `FIREBREAK_REGISTRY_STATE_ROOT`
 - packs the declared source closure into a registry source bundle
-- requests a trusted server-side build when publishing through `FIREBREAK_REGISTRY_URL`
+- creates a hosted build submission when publishing through `FIREBREAK_REGISTRY_URL`
+- waits on persisted hosted build-submission state instead of holding one inline build request open
 - publishes a release when the declared system matrix is satisfied
 - requires `FIREBREAK_AUTH_TOKEN` for hosted writes through `FIREBREAK_REGISTRY_URL`
 - currently supports Linux hosts only and only for the current host system
@@ -45,6 +47,7 @@ Current registry-backed read behavior:
 
 - `firebreak versions <scope/name>` reads published versions from `FIREBREAK_REGISTRY_URL` or `FIREBREAK_REGISTRY_STATE_ROOT`
 - `firebreak inspect <scope/name|scope/name@version>` inspects persisted package, publication, and release metadata
+- `firebreak publish-status <submission-id>` reads persisted build-submission state from `FIREBREAK_REGISTRY_URL` or `FIREBREAK_REGISTRY_STATE_ROOT`
 - `firebreak whoami` reads the authenticated hosted registry identity and publishable namespaces from `FIREBREAK_REGISTRY_URL`
 - `firebreak run scope/name` resolves released packages from registry catalog queries instead of scraping the old file layout
 - published package runs resolve to registry-backed flake tarballs rather than local source snapshots

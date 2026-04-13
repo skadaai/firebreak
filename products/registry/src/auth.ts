@@ -67,6 +67,18 @@ export const requireAuthenticatedSubject = (provider: RegistryAuthProvider, requ
   return subject
 }
 
+export const subjectHasRole = (subject: AuthenticatedSubject, role: string): boolean => (
+  subject.roles.includes(role)
+)
+
+export const requireSubjectRole = (subject: AuthenticatedSubject, role: string): AuthenticatedSubject => {
+  if (!subjectHasRole(subject, role)) {
+    throw new Error(`subject ${subject.subjectId} is missing required role ${role}`)
+  }
+
+  return subject
+}
+
 export const canPublishNamespace = ({
   subject,
   namespaceRecord,

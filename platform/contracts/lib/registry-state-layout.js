@@ -15,6 +15,14 @@ export const getVersionRoot = (stateRoot, packageName, version) => (
   path.join(getPackageRoot(stateRoot, packageName), "versions", version)
 )
 
+export const getBuildSubmissionRoot = (stateRoot, submissionId) => (
+  path.join(path.resolve(stateRoot), "build-submissions", submissionId)
+)
+
+export const getBuildSubmissionSourceBundlePath = (stateRoot, submissionId) => (
+  path.join(getBuildSubmissionRoot(stateRoot, submissionId), "source-bundle.tar.gz")
+)
+
 export const getVersionRecordPath = (stateRoot, packageName, version, recordName) => (
   path.join(getVersionRoot(stateRoot, packageName, version), `${recordName}.json`)
 )

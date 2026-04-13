@@ -6,11 +6,7 @@ on:
       - main
     paths:
       - 'products/launcher-npm/**'
-      - 'products/runner/modules/base/host/firebreak.sh'
-      - 'products/runner/modules/base/host/firebreak-init.sh'
-      - 'products/runner/modules/base/host/firebreak-doctor.sh'
-      - 'products/runner/modules/base/host/firebreak-project-config.sh'
-      - 'products/runner/modules/base/host/firebreak-environment.sh'
+      - 'products/runner/modules/base/host/*.sh'
       - 'products/runner/share/public-workloads.json'
       - '.github/workflows/launcher-npm-publish.yml'
   workflow_dispatch:

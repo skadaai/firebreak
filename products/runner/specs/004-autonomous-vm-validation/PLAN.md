@@ -30,6 +30,7 @@ last_updated: 2026-03-20
 
 Completed.
 The validation harness, top-level CLI entrypoint, and validation smoke are implemented and validated on both runnable and deliberately blocked paths.
+Cloud validation capability logic was intentionally removed from the active validation script while cloud smoke packages remain parked from the default runner exports; restore both together in the same change if cloud validation returns.
 
 ## Open questions
 

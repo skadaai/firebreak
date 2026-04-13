@@ -18,9 +18,6 @@ on:
       shape:
         description: "Namespace machine shape, for example 2x4 or 6x14"
         required: true
-      pr_number:
-        description: "Optional PR number to check out after the selected ref"
-        required: false
 
 permissions:
   contents: read
@@ -44,12 +41,6 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
 
-      - name: Checkout PR head if pr_number provided
-        if: ${{ inputs.pr_number != '' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh pr checkout ${{ inputs.pr_number }}
-
       - name: Install Nix
         uses: cachix/install-nix-action@v31
         with:
@@ -72,9 +63,13 @@ jobs:
             /cache/firebreak/
             /tmp/firebreak/
             !/home/runner/.cache/firebreak/**/*.socket
+            !/home/runner/.cache/firebreak/**/*.sock
             !/home/runner/.cache/firebreak-test/**/*.socket
+            !/home/runner/.cache/firebreak-test/**/*.sock
             !/cache/firebreak/**/*.socket
+            !/cache/firebreak/**/*.sock
             !/tmp/firebreak/**/*.socket
+            !/tmp/firebreak/**/*.sock
           if-no-files-found: ignore
           compression-level: 0
 
@@ -94,12 +89,6 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
 
-      - name: Checkout PR head if pr_number provided
-        if: ${{ inputs.pr_number != '' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh pr checkout ${{ inputs.pr_number }}
-
       - name: Install Nix
         uses: cachix/install-nix-action@v31
         with:
@@ -112,6 +101,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Temporary check start
+          if [ "${{ needs.arm64-linux-kvm-probe.outputs.kvm_state }}" != "missing" ]; then
+            echo "arm64-linux Namespace runner finally got support for /dev/kvm on the assigned runtime host!"
+            echo "Please remove this whole check block from the workflow!!!"
+            echo "Detected state: ${{ needs.arm64-linux-kvm-probe.outputs.kvm_state }}"
+            exit 1
+          else
+            echo "arm64-linux Namespace runner is still missing /dev/kvm on the assigned runtime host as expected."
+            echo "Detected state: ${{ needs.arm64-linux-kvm-probe.outputs.kvm_state }}"
+            echo "We're skipping the arm64-linux runtime test for now as expected since KVM is required and not available, but the runner is correctly configured to report its absence instead of causing a hard failure."
+            exit 0
+          fi
+          # Temporary check end [remove me after arm64-linux Namespace runners have /dev/kvm support]
+
           if ! [ -e /dev/kvm ]; then
             echo "arm64-linux Namespace runner is missing /dev/kvm on the assigned runtime host."
             exit 1
@@ -164,9 +167,13 @@ jobs:
             /cache/firebreak/
             /tmp/firebreak/
             !/home/runner/.cache/firebreak/**/*.socket
+            !/home/runner/.cache/firebreak/**/*.sock
             !/home/runner/.cache/firebreak-test/**/*.socket
+            !/home/runner/.cache/firebreak-test/**/*.sock
             !/cache/firebreak/**/*.socket
+            !/cache/firebreak/**/*.sock
             !/tmp/firebreak/**/*.socket
+            !/tmp/firebreak/**/*.sock
           if-no-files-found: ignore
           compression-level: 0
 
@@ -184,12 +191,6 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
-
-      - name: Checkout PR head if pr_number provided
-        if: ${{ inputs.pr_number != '' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh pr checkout ${{ inputs.pr_number }}
 
       - name: Install Nix
         uses: cachix/install-nix-action@v31
@@ -209,7 +210,10 @@ jobs:
             /Users/runner/.cache/firebreak-test/
             /tmp/firebreak/
             !/Users/runner/.cache/firebreak/**/*.socket
+            !/Users/runner/.cache/firebreak/**/*.sock
             !/Users/runner/.cache/firebreak-test/**/*.socket
+            !/Users/runner/.cache/firebreak-test/**/*.sock
             !/tmp/firebreak/**/*.socket
+            !/tmp/firebreak/**/*.sock
           if-no-files-found: ignore
           compression-level: 0

@@ -7,24 +7,31 @@ on:
     workflows: ["Firebreak GitHub Fast Checks"]
     types: [completed]
   workflow_dispatch:
+  workflow_call:
     inputs:
-      pr_number:
-        description: "PR number (e.g. 42) — leave empty to use current branch"
+      checkout_ref:
         required: false
+        type: string
+      checkout_repository:
+        required: false
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: namespace-primary-${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref }}
+  group: namespace-primary-${{ inputs.checkout_ref != '' && inputs.checkout_ref || github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref }}
   cancel-in-progress: true
 
 jobs:
   prepare-primary-runtime-matrix:
     name: Prepare Primary Runtime Matrix
     if: >
+      inputs.checkout_ref != '' ||
       github.event_name == 'workflow_dispatch' ||
-      github.event.workflow_run.conclusion == 'success'
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.render.outputs.matrix }}
@@ -33,13 +40,8 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
-
-      - name: Checkout PR head if pr_number provided
-        if: ${{ inputs.pr_number != '' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh pr checkout ${{ inputs.pr_number }}
+          repository: ${{ inputs.checkout_repository != '' && inputs.checkout_repository || github.repository }}
+          ref: ${{ inputs.checkout_ref != '' && inputs.checkout_ref || github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
 
       - name: Render primary runtime matrix
         id: render
@@ -49,8 +51,11 @@ jobs:
     name: ${{ matrix.package }} (${{ matrix.shape }})
     needs: prepare-primary-runtime-matrix
     if: >
+      inputs.checkout_ref != '' ||
       github.event_name == 'workflow_dispatch' ||
-      github.event.workflow_run.conclusion == 'success'
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push')
     runs-on:
       - ${{ matrix.shape != '' && format('nscloud-ubuntu-24.04-amd64-{0}-with-cache', matrix.shape) || 'nscloud-ubuntu-24.04-amd64-with-cache' }}
       - nscloud-cache-tag-firebreak-runtime-amd64-linux
@@ -65,13 +70,8 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
-
-      - name: Checkout PR head if pr_number provided
-        if: ${{ inputs.pr_number != '' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh pr checkout ${{ inputs.pr_number }}
+          repository: ${{ inputs.checkout_repository != '' && inputs.checkout_repository || github.repository }}
+          ref: ${{ inputs.checkout_ref != '' && inputs.checkout_ref || github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
 
       - name: Install Nix
         uses: cachix/install-nix-action@v31
@@ -95,8 +95,16 @@ jobs:
             /cache/firebreak/
             /tmp/firebreak/
             !/home/runner/.cache/firebreak/**/*.socket
+            !/home/runner/.cache/firebreak/**/*.sock
+            !/home/runner/.cache/firebreak/**/*.vsock*
             !/home/runner/.cache/firebreak-test/**/*.socket
+            !/home/runner/.cache/firebreak-test/**/*.sock
+            !/home/runner/.cache/firebreak-test/**/*.vsock*
             !/cache/firebreak/**/*.socket
+            !/cache/firebreak/**/*.sock
+            !/cache/firebreak/**/*.vsock*
             !/tmp/firebreak/**/*.socket
+            !/tmp/firebreak/**/*.sock
+            !/tmp/firebreak/**/*.vsock*
           if-no-files-found: ignore
           compression-level: 0

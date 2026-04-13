@@ -22,7 +22,6 @@ Named suites:
   test-smoke-codex-warm-reuse
   test-smoke-claude-code
   test-smoke-port-publish-runtime
-  test-smoke-cloud-job
 EOF
   exit 1
 }
@@ -132,10 +131,6 @@ case "$suite_name" in
   test-smoke-port-publish-runtime)
     suite_package="firebreak-test-smoke-port-publish-runtime"
     ;;
-  test-smoke-cloud-job)
-    suite_package="firebreak-test-smoke-cloud-job"
-    required_capability="full-guest-network"
-    ;;
   *)
     echo "unknown validation suite: $suite_name" >&2
     usage
@@ -160,32 +155,6 @@ elif [ "$required_capability" = "rootless-local-hypervisor" ]; then
     Darwin:*)
       required_capability="apple-silicon-vfkit"
       missing_capability="unsupported-intel-mac"
-      ;;
-    *)
-      missing_capability="unsupported-host-platform"
-      ;;
-  esac
-elif [ "$required_capability" = "full-guest-network" ]; then
-  case "$host_os:$host_arch" in
-    Linux:*)
-      required_capability="cloud-hypervisor-full-guest-network"
-      if ! [ -r /dev/kvm ]; then
-        missing_capability="kvm-unavailable"
-      elif ! [ -w /dev/kvm ]; then
-        missing_capability="kvm-not-writable"
-      elif ! [ -r /proc/sys/net/ipv4/ip_forward ] || [ "$(cat /proc/sys/net/ipv4/ip_forward)" != "1" ]; then
-        missing_capability="ip-forward-disabled"
-      elif ! command -v sudo >/dev/null 2>&1; then
-        missing_capability="sudo-missing"
-      elif ! command -v ip >/dev/null 2>&1; then
-        missing_capability="ip-tool-missing"
-      elif ! command -v iptables >/dev/null 2>&1; then
-        missing_capability="iptables-tool-missing"
-      elif ! sudo -n "$(command -v ip)" link show >/dev/null 2>&1; then
-        missing_capability="sudo-networking-denied"
-      elif ! sudo -n "$(command -v iptables)" -w -L >/dev/null 2>&1; then
-        missing_capability="sudo-firewall-denied"
-      fi
       ;;
     *)
       missing_capability="unsupported-host-platform"

@@ -65,4 +65,4 @@ The Namespace workflows also use runner-label optimizations:
   - verify the smoke is running from the Firebreak repository root
   - verify the workflow provides `node` on `PATH`, currently through `actions/setup-node`
 - Artifact upload fails with `ENXIO` on a socket path:
-  - verify the workflow excludes live `*.socket` files from uploaded artifact paths
+  - verify the workflow excludes live `*.socket` and `*.sock` files from uploaded artifact paths

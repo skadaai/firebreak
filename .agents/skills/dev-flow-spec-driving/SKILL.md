@@ -32,6 +32,7 @@ Use this skill before `dev-flow-workspace` and `dev-flow-change-loop`. First dec
 4. Choose the next slice that can land independently.
 5. State whether the slice belongs in the current workspace or requires a different workspace because it belongs to a different spec or unrelated line.
 6. Name the expected file scope and validation before editing.
+7. If the slice is expected to complete or close a spec, require `spec-validation-guides` so `acceptance/VALIDATION.md` is written or refreshed before handoff.
 
 ## Rules
 
@@ -40,6 +41,7 @@ Use this skill before `dev-flow-workspace` and `dev-flow-change-loop`. First dec
 - Avoid slices that span many modules unless the spec explicitly requires it.
 - If the right next slice is still ambiguous, narrow it further instead of guessing.
 - Keep the slice small enough that a failed validation points to one thing.
+- Do not call a spec complete if its current validation contract is missing or stale; route closure work through `spec-validation-guides`.
 
 ## Anti-Patterns
 

@@ -1,22 +1,34 @@
 #!/usr/bin/env bash
 set -eu
 
-repo_root=$(git -C "$PWD" rev-parse --show-toplevel 2>/dev/null || true)
-if [ -z "$repo_root" ] || [ ! -f "$repo_root/flake.nix" ]; then
-  echo "run this smoke test from inside the Firebreak repository" >&2
+runner_snapshot_root=@RUNNER_ROOT@
+if ! [ -f "$runner_snapshot_root/flake.nix" ]; then
+  echo "port publish runtime smoke could not resolve the Firebreak runner root" >&2
   exit 1
 fi
-
-# shellcheck disable=SC1091
-. "$repo_root/modules/base/host/firebreak-project-config.sh"
 
 firebreak_tmp_root=${FIREBREAK_TMPDIR:-${XDG_CACHE_HOME:-${HOME:-${TMPDIR:-/tmp}}/.cache}/firebreak/tmp}
 mkdir -p "$firebreak_tmp_root"
 smoke_tmp_dir=$(mktemp -d "$firebreak_tmp_root/test-smoke-port-publish-runtime.XXXXXX")
+repo_root=$smoke_tmp_dir/runner
 vm_log=$smoke_tmp_dir/vm.log
 host_port=39123
 timeout_seconds=${FIREBREAK_SMOKE_TIMEOUT:-180}
 vm_pid=""
+
+cp -R "$runner_snapshot_root/." "$repo_root"
+chmod -R u+w "$repo_root"
+(
+  cd "$repo_root"
+  git init -q
+  git config user.email smoke@example.invalid
+  git config user.name "Firebreak Smoke"
+  git add -A
+  git commit -q -m "smoke"
+)
+
+# shellcheck disable=SC1091
+. "$repo_root/modules/base/host/firebreak-project-config.sh"
 
 # shellcheck disable=SC2329
 cleanup() {

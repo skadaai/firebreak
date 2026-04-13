@@ -20,10 +20,27 @@ const LIBEXEC_FILES = [
   "firebreak.sh",
   "firebreak-init.sh",
   "firebreak-doctor.sh",
-  "firebreak-project-config.sh"
+  "firebreak-project-config.sh",
+  "firebreak-worker.sh"
 ]
 const HELP_COMMANDS = new Set(["", "help", "-h", "--help"])
-const LOCAL_ONLY_COMMANDS = new Set(["", "help", "-h", "--help", "init", "doctor", "vms", "search", "inspect", "versions", "whoami", "publish-status", "login", "logout"])
+const LOCAL_ONLY_COMMANDS = new Set([
+  "",
+  "help",
+  "-h",
+  "--help",
+  "init",
+  "doctor",
+  "vms",
+  "worker",
+  "search",
+  "inspect",
+  "versions",
+  "whoami",
+  "publish-status",
+  "login",
+  "logout",
+])
 const ORA_SPINNER_NAME = "dots"
 const BUILD_SILENCE_WARNING_MS = 30000
 const BUILD_HEARTBEAT_POLL_MS = 10000
@@ -205,7 +222,7 @@ const createWorkloadRegistry = (entries) => {
       `${workload.name}\t${workload.description}\t${workload.launcherPath}`
     )).join("\n") + "\n"
   )
-  return registryPath
+  return { registryPath, tempRoot }
 }
 
 const createLocalWorkloadRegistry = (manifestPath, flakeRef) => {
@@ -657,7 +674,7 @@ const createRegistryWorkloadRegistry = async (localRoot, access, requestedRefere
   }
 
   if (entries.length === 0) {
-    return ""
+    return null
   }
 
   return createWorkloadRegistry(entries.map((entry) => {
@@ -681,7 +698,7 @@ const createRegistryWorkloadRegistry = async (localRoot, access, requestedRefere
 const mergeWorkloadRegistries = (registryPaths) => {
   const effectiveRegistries = registryPaths.filter(Boolean)
   if (effectiveRegistries.length === 0) {
-    return ""
+    return null
   }
 
   if (effectiveRegistries.length === 1) {
@@ -691,11 +708,14 @@ const mergeWorkloadRegistries = (registryPaths) => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "firebreak-workload-registry-"))
   const mergedRegistryPath = path.join(tempRoot, "workloads.tsv")
   const mergedContent = effectiveRegistries
-    .map((registryPath) => fs.readFileSync(registryPath, "utf8").trim())
+    .map((registry) => fs.readFileSync(registry.registryPath, "utf8").trim())
     .filter(Boolean)
     .join("\n")
   fs.writeFileSync(mergedRegistryPath, `${mergedContent}\n`)
-  return mergedRegistryPath
+  return {
+    registryPath: mergedRegistryPath,
+    tempRoot,
+  }
 }
 
 const resolveLibexecDir = (localRoot) => {
@@ -1855,19 +1875,24 @@ const runFirebreak = async () => {
   const flakeRef = needsNix ? resolveFlakeRef(localRoot) : ""
   const firebreakLibexecDir = resolveLibexecDir(localRoot)
   const requestedRunTarget = topLevelCommand === "run" ? (args[1] || "") : ""
-  const registryAccess = parsePackageReference(requestedRunTarget)
+  const workloadRegistryOverride = process.env.FIREBREAK_WORKLOAD_REGISTRY || ""
+  const parsedRunTarget = parsePackageReference(requestedRunTarget)
+  const registryAccess = parsedRunTarget && !workloadRegistryOverride
     ? resolveRegistryReadAccess("run")
     : null
-  if (parsePackageReference(requestedRunTarget) && !registryAccess && !process.env.FIREBREAK_WORKLOAD_REGISTRY) {
-    fail("registry-backed package references require FIREBREAK_REGISTRY_URL, FIREBREAK_REGISTRY_STATE_ROOT, or FIREBREAK_WORKLOAD_REGISTRY")
-  }
-
-  const localWorkloadRegistry = localRoot ? createLocalWorkloadRegistry(resolvePublicWorkloadManifest(localRoot), resolveFlakeRef(localRoot)) : ""
+  const localWorkloadRegistry = workloadRegistryOverride
+    ? null
+    : createLocalWorkloadRegistry(
+        resolvePublicWorkloadManifest(localRoot),
+        resolveFlakeRef(localRoot)
+      )
   const registryWorkloadRegistry = registryAccess
     ? await createRegistryWorkloadRegistry(localRoot, registryAccess, requestedRunTarget)
-    : ""
-  const effectiveWorkloadRegistry = process.env.FIREBREAK_WORKLOAD_REGISTRY
-    || mergeWorkloadRegistries([localWorkloadRegistry, registryWorkloadRegistry])
+    : null
+  const mergedWorkloadRegistry = workloadRegistryOverride
+    ? null
+    : mergeWorkloadRegistries([localWorkloadRegistry, registryWorkloadRegistry])
+  const effectiveWorkloadRegistry = workloadRegistryOverride || mergedWorkloadRegistry?.registryPath || ""
   const reporter = await createReporter(flakeRef)
 
   if (reporter) {
@@ -1875,6 +1900,7 @@ const runFirebreak = async () => {
   }
 
   let result
+  let reporterCleared = false
   try {
     result = await new Promise((resolve, reject) => {
       const child = spawn(
@@ -1895,6 +1921,10 @@ const runFirebreak = async () => {
       )
 
       child.on("error", reject)
+      child.on("spawn", () => {
+        reporter?.clear?.()
+        reporterCleared = true
+      })
       child.on("exit", (status, signal) => {
         resolve({ status, signal })
       })
@@ -1902,9 +1932,18 @@ const runFirebreak = async () => {
   } catch (error) {
     reporter?.stop(false)
     fail(`unable to launch Firebreak shell entrypoint: ${error.message}`)
+  } finally {
+    const tempRootsToRemove = new Set([
+      localWorkloadRegistry?.tempRoot,
+      registryWorkloadRegistry?.tempRoot,
+      mergedWorkloadRegistry?.tempRoot,
+    ].filter(Boolean))
+    for (const tempRoot of tempRootsToRemove) {
+      fs.rmSync(tempRoot, { recursive: true, force: true })
+    }
   }
 
-  if (reporter) {
+  if (reporter && !reporterCleared) {
     reporter.stop(result.status === 0)
   }
 

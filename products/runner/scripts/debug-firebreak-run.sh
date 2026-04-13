@@ -130,7 +130,7 @@ dump_command_context
 
 run_step build_firebreak \
   nix --accept-flake-config --extra-experimental-features 'nix-command flakes' \
-    build .#firebreak --print-out-paths --no-link --show-trace
+    build "./products/runner#firebreak" --print-out-paths --no-link --show-trace
 
 build_out="$(extract_build_output_path "$run_dir/build_firebreak.stdout.log")"
 printf '%s\n' "$build_out" >"$run_dir/build_firebreak.path"
@@ -146,24 +146,24 @@ fi
 
 run_step raw_nix_eval_name \
   nix --extra-experimental-features 'nix-command flakes' \
-    eval --raw .#packages.x86_64-linux.firebreak.name --show-trace
+    eval --raw "./products/runner#packages.x86_64-linux.firebreak.name" --show-trace
 
 run_step raw_nix_path_info \
   nix --extra-experimental-features 'nix-command flakes' \
-    path-info .#firebreak --json --show-trace
+    path-info "./products/runner#firebreak" --json --show-trace
 
 run_step raw_nix_run_vms \
   nix --extra-experimental-features 'nix-command flakes' \
-    run .#firebreak -- vms
+    run "./products/runner#firebreak" -- vms
 
 run_step raw_nix_run_workload \
   nix --extra-experimental-features 'nix-command flakes' \
-    run .#firebreak -- run "$workload" "${extra_args[@]}"
+    run "./products/runner#firebreak" -- run "$workload" "${extra_args[@]}"
 
 run_step trusted_nix_run_workload \
   timeout 20 \
   nix --accept-flake-config --extra-experimental-features 'nix-command flakes' \
-    run .#firebreak -- run "$workload" "${extra_args[@]}"
+    run "./products/runner#firebreak" -- run "$workload" "${extra_args[@]}"
 
 printf 'Firebreak debug run complete\n'
 printf 'log_dir=%s\n' "$run_dir"

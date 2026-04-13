@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -eu
 
-repo_root=$(git -C "$PWD" rev-parse --show-toplevel 2>/dev/null || true)
-if [ -z "$repo_root" ] || [ ! -f "$repo_root/flake.nix" ]; then
-  echo "run this warm reuse smoke test from inside the Firebreak repository" >&2
+repo_root=@RUNNER_ROOT@
+if ! [ -f "$repo_root/flake.nix" ]; then
+  echo "tool warm reuse smoke could not resolve the Firebreak runner root" >&2
   exit 1
 fi
 

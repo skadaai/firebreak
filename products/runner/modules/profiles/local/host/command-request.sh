@@ -62,4 +62,6 @@ with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=request_dir, delete=
     temp_path = handle.name
 os.replace(temp_path, request_path)
 PY
+
+  chmod 0644 "$command_request_path"
 }

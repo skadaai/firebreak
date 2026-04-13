@@ -23,6 +23,20 @@ json_escape() {
   printf '%s' "$value"
 }
 
+hash_string() {
+  value=$1
+  if command -v sha256sum >/dev/null 2>&1; then
+    printf '%s' "$value" | sha256sum | cut -d' ' -f1
+    return
+  fi
+  if command -v shasum >/dev/null 2>&1; then
+    printf '%s' "$value" | shasum -a 256 | cut -d' ' -f1
+    return
+  fi
+  echo "dev-flow-workspace requires sha256sum or shasum to derive runtime ids" >&2
+  exit 1
+}
+
 validate_workspace_id() {
   case "$1" in
     ""|.|..|*/*|*[[:space:]]*)
@@ -408,7 +422,7 @@ create_workspace() {
   sync_primary_checkout_to_workspace "$repo_root" "$workspace_path"
 
   validation_root=$workspace_state_root/validation
-  runtime_id=$(printf '%s' "$workspace_id" | sha256sum | cut -c1-16)
+  runtime_id=$(hash_string "$workspace_id" | cut -c1-16)
   runtime_root=$shared_root/rt/$runtime_id
   vm_state_root=$runtime_root/vm
   artifact_root=$workspace_state_root/artifacts
@@ -491,7 +505,7 @@ validate_workspace() {
   fi
 
   validation_state_dir=$validation_root/$suite_name
-  suite_runtime_id=$(printf '%s' "$suite_name" | sha256sum | cut -c1-12)
+  suite_runtime_id=$(hash_string "$suite_name" | cut -c1-12)
   workspace_tmp_dir=$tmp_root/$suite_runtime_id
   workspace_vm_state_dir=$vm_state_root/$suite_runtime_id
   workspace_cloud_state_dir=$cloud_state_root/$suite_runtime_id

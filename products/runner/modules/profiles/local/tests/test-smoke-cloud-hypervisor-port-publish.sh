@@ -11,7 +11,15 @@ mux_socket=$smoke_dir/notify.vsock
 proxy_log=$smoke_dir/proxy.log
 mux_log=$smoke_dir/mux.log
 listen_host=127.0.0.1
-listen_port=39123
+listen_port=$(python3 - <<'PY'
+import socket
+
+sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+sock.bind(("127.0.0.1", 0))
+print(sock.getsockname()[1])
+sock.close()
+PY
+)
 guest_port=48123
 
 cat >"$smoke_dir/mux.py" <<'PY'
@@ -97,44 +105,21 @@ for _ in $(seq 1 50); do
   sleep 0.1
 done
 
-proxy_ready=0
+response=""
 for _ in $(seq 1 50); do
   if ! kill -0 "$proxy_pid" 2>/dev/null; then
     cat "$proxy_log" >&2 || true
     echo "port publish smoke proxy exited before becoming ready" >&2
     exit 1
   fi
-  if LISTEN_PORT="$listen_port" python3 - <<'PY' >/dev/null 2>&1
+
+  if response=$(LISTEN_PORT="$listen_port" python3 - <<'PY' 2>/dev/null
 import os
 import socket
 
 sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-sock.settimeout(0.1)
-try:
-    sock.connect(("127.0.0.1", int(os.environ["LISTEN_PORT"])))
-except OSError:
-    raise SystemExit(1)
-finally:
-    sock.close()
-PY
-  then
-    proxy_ready=1
-    break
-  fi
-  sleep 0.1
-done
-
-if [ "$proxy_ready" -ne 1 ]; then
-  cat "$proxy_log" >&2 || true
-  echo "port publish smoke proxy did not become reachable in time" >&2
-  exit 1
-fi
-
-response=$(python3 - <<'PY'
-import socket
-
-sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-sock.connect(("127.0.0.1", 39123))
+sock.settimeout(0.2)
+sock.connect(("127.0.0.1", int(os.environ["LISTEN_PORT"])))
 sock.sendall(
     b"GET / HTTP/1.1\r\n"
     b"Host: 127.0.0.1\r\n"
@@ -150,7 +135,16 @@ while True:
 sock.close()
 print(b"".join(chunks).decode("utf-8", "replace"))
 PY
-)
+  ); then
+    case "$response" in
+      *"200 OK"*)
+        break
+        ;;
+    esac
+  fi
+
+  sleep 0.1
+done
 
 case "$response" in
   *"200 OK"* ) ;;

@@ -144,11 +144,43 @@ with open(log_path, "wb") as log_file, open(normalized_log_path, "w", encoding="
         return text
 
     transcript = bytearray()
-    boot_ready_at = None
-    boot_ready_size = 0
     saw_interactive_attach = False
+    attach_ready_at = None
     last_normalized = ""
     deadline = time.time() + 420
+
+    def maybe_read_text(path: str) -> str:
+        if not path or not os.path.isfile(path):
+            return ""
+        try:
+            with open(path, "r", encoding="utf-8", errors="ignore") as handle:
+                return handle.read()
+        except OSError:
+            return ""
+
+    def attached_command_ready() -> bool:
+        workers_dir = os.path.join(os.environ["WORKER_STATE_DIR"], "workers")
+        if not os.path.isdir(workers_dir):
+            return False
+        for entry in os.scandir(workers_dir):
+            if not entry.is_dir():
+                continue
+            trace_text = maybe_read_text(os.path.join(entry.path, "trace.log"))
+            if "firebreak-command-start" not in trace_text:
+                continue
+            runtime_metadata_path = os.path.join(entry.path, "instance", ".firebreak-runtime.json")
+            if not os.path.isfile(runtime_metadata_path):
+                continue
+            try:
+                import json
+                with open(runtime_metadata_path, "r", encoding="utf-8") as handle:
+                    runtime_metadata = json.load(handle)
+            except Exception:
+                continue
+            wrapper_trace_log = runtime_metadata.get("wrapper_trace_log", "")
+            if "command-stdout-first-byte" in maybe_read_text(wrapper_trace_log):
+                return True
+        return False
 
     try:
         while time.time() < deadline:
@@ -176,17 +208,12 @@ with open(log_path, "wb") as log_file, open(normalized_log_path, "w", encoding="
                     print("direct interactive Claude smoke hit a permission error", file=sys.stderr)
                     raise SystemExit(1)
 
-                if "Started Interactive dev shell on ttyS0" in normalized and boot_ready_at is None:
-                    boot_ready_at = time.time()
-                    boot_ready_size = len(transcript)
+            if attach_ready_at is None and attached_command_ready():
+                attach_ready_at = time.time()
 
-                if (
-                    boot_ready_at is not None
-                    and len(transcript) >= boot_ready_size + 1024
-                    and time.time() - boot_ready_at >= 5
-                ):
-                    saw_interactive_attach = True
-                    break
+            if attach_ready_at is not None and time.time() - attach_ready_at >= 2 and proc.poll() is None:
+                saw_interactive_attach = True
+                break
 
             if proc.poll() is not None:
                 break
@@ -223,7 +250,7 @@ with open(log_path, "wb") as log_file, open(normalized_log_path, "w", encoding="
         raise SystemExit(1)
 
     if not saw_interactive_attach:
-        print("direct interactive Claude smoke did not keep the interactive attach session alive after boot", file=sys.stderr)
+        print("direct interactive Claude smoke did not keep the attached Claude command session alive after command output began", file=sys.stderr)
         raise SystemExit(1)
 PY
 

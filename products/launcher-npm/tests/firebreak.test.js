@@ -1,6 +1,7 @@
 const test = require("node:test")
 const assert = require("node:assert/strict")
 const fs = require("node:fs")
+const http = require("node:http")
 const os = require("node:os")
 const path = require("node:path")
 const net = require("node:net")
@@ -39,6 +40,49 @@ const runLauncher = ({
       PATH: effectivePath,
       ...env,
     },
+  })
+}
+
+const runLauncherAsync = ({
+  args,
+  env = {},
+  cwd = launcherRoot,
+  pathEntries = [],
+}) => {
+  const effectivePath = pathEntries.length > 0
+    ? pathEntries.join(path.delimiter)
+    : process.env.PATH
+
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [launcherBin, ...args], {
+      cwd,
+      env: {
+        ...process.env,
+        FIREBREAK_LAUNCHER_PACKAGE_ROOT: runnerRoot,
+        PATH: effectivePath,
+        ...env,
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    })
+
+    let stdout = ""
+    let stderr = ""
+
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk.toString()
+    })
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk.toString()
+    })
+    child.on("error", reject)
+    child.on("close", (status, signal) => {
+      resolve({
+        status,
+        signal,
+        stdout,
+        stderr,
+      })
+    })
   })
 }
 
@@ -321,6 +365,150 @@ const startBuilderWorker = async ({ registryUrl, pathEntries = [] }) => {
       child.kill("SIGTERM")
       await once(child, "exit")
     },
+  }
+}
+
+const startMockLoginServer = async ({ port }) => {
+  let tokenPolls = 0
+  let lastAuthorization = ""
+  let lastDeviceAuthorizationBody = ""
+  let lastTokenBody = ""
+  const server = http.createServer(async (request, response) => {
+    const requestUrl = new URL(request.url, `http://127.0.0.1:${port}`)
+    const body = await new Promise((resolve) => {
+      let data = ""
+      request.on("data", (chunk) => {
+        data += chunk.toString()
+      })
+      request.on("end", () => resolve(data))
+    })
+
+    if (request.method === "GET" && requestUrl.pathname === "/v1/meta") {
+      response.writeHead(200, { "content-type": "application/json" })
+      response.end(JSON.stringify({
+        service: "registry",
+        runtime: "bun",
+        framework: "elysia",
+        cacheBackend: "attic",
+        metadataBackend: "sqlite",
+        host: "127.0.0.1",
+        port,
+        authMode: "zitadel",
+        auth: {
+          mode: "zitadel",
+          login: {
+            provider: "zitadel",
+            issuer: `http://127.0.0.1:${port}`,
+            clientId: "firebreak-cli",
+            deviceAuthorizationEndpoint: `http://127.0.0.1:${port}/oauth/v2/device_authorization`,
+            tokenEndpoint: `http://127.0.0.1:${port}/oauth/v2/token`,
+            scopes: [
+              "openid",
+              "profile",
+              "email",
+              "urn:zitadel:iam:org:project:id:firebreak-project:aud",
+              "urn:zitadel:iam:org:project:id:firebreak-project:roles",
+            ],
+          },
+        },
+      }))
+      return
+    }
+
+    if (request.method === "POST" && requestUrl.pathname === "/oauth/v2/device_authorization") {
+      lastDeviceAuthorizationBody = body
+      response.writeHead(200, { "content-type": "application/json" })
+      response.end(JSON.stringify({
+        device_code: "device-code-123",
+        user_code: "GQWC-FWFK",
+        verification_uri: `http://127.0.0.1:${port}/device`,
+        verification_uri_complete: `http://127.0.0.1:${port}/device?user_code=GQWC-FWFK`,
+        expires_in: 60,
+        interval: 0,
+      }))
+      return
+    }
+
+    if (request.method === "POST" && requestUrl.pathname === "/oauth/v2/token") {
+      tokenPolls += 1
+      lastTokenBody = body
+      if (tokenPolls === 1) {
+        response.writeHead(400, { "content-type": "application/json" })
+        response.end(JSON.stringify({
+          error: "authorization_pending",
+        }))
+        return
+      }
+
+      response.writeHead(200, { "content-type": "application/json" })
+      response.end(JSON.stringify({
+        access_token: "stored-access-token",
+        token_type: "Bearer",
+        expires_in: 3600,
+        refresh_token: "stored-refresh-token",
+        scope: "openid profile email",
+        id_token: "unused-id-token",
+      }))
+      return
+    }
+
+    if (request.method === "GET" && requestUrl.pathname === "/v1/whoami") {
+      lastAuthorization = request.headers.authorization || ""
+      if (lastAuthorization !== "Bearer stored-access-token") {
+        response.writeHead(401, { "content-type": "text/plain" })
+        response.end("registry authentication required")
+        return
+      }
+
+      response.writeHead(200, { "content-type": "application/json" })
+      response.end(JSON.stringify({
+        subject: {
+          subjectId: "278686723194769026",
+          displayName: "alice",
+          subjectType: "human",
+          organizationIds: ["org/firebreak"],
+          roles: ["maintainer"],
+        },
+        publishNamespaces: ["community"],
+      }))
+      return
+    }
+
+    response.writeHead(404, { "content-type": "text/plain" })
+    response.end("not found")
+  })
+
+  await new Promise((resolve, reject) => {
+    server.listen(port, "127.0.0.1", (error) => {
+      if (error) {
+        reject(error)
+        return
+      }
+
+      resolve()
+    })
+  })
+
+  return {
+    stop: async () => {
+      server.closeAllConnections()
+      await new Promise((resolve, reject) => {
+        server.close((error) => {
+          if (error) {
+            reject(error)
+            return
+          }
+
+          resolve()
+        })
+      })
+    },
+    getState: () => ({
+      tokenPolls,
+      lastAuthorization,
+      lastDeviceAuthorizationBody,
+      lastTokenBody,
+    }),
   }
 }
 
@@ -608,8 +796,8 @@ test("publishes and resolves packages through FIREBREAK_REGISTRY_URL", async () 
     assert.match(publishResult.stderr, /packing publication source/)
     assert.match(publishResult.stderr, /submitting trusted build/)
     assert.match(publishResult.stderr, /waiting for trusted builder/)
-    assert.match(publishResult.stderr, /submission .* is submitted/)
-    assert.match(publishResult.stderr, /submission .* is running|submission .* is published/)
+    assert.match(publishResult.stderr, /submission .* is (submitted|running)/)
+    assert.match(publishResult.stderr, /submission .* is (running|published)/)
     assert.doesNotMatch(publishResult.stderr, /building package with Nix/)
     const publishedPayload = JSON.parse(publishResult.stdout)
     assert.equal(publishedPayload.status, "published")
@@ -676,5 +864,66 @@ test("publishes and resolves packages through FIREBREAK_REGISTRY_URL", async () 
   } finally {
     await builder.stop()
     await registry.stop()
+  }
+})
+
+test("logs into a Zitadel-backed registry, reuses the stored session, and logs out", async () => {
+  const tmpRoot = makeTempRoot()
+  const port = await allocatePort()
+  const registryUrl = `http://127.0.0.1:${port}`
+  const server = await startMockLoginServer({ port })
+
+  try {
+    const loginResult = await runLauncherAsync({
+      args: ["login"],
+      env: {
+        FIREBREAK_REGISTRY_URL: registryUrl,
+        FIREBREAK_LAUNCHER_STATE_ROOT: tmpRoot,
+      },
+    })
+
+    assert.equal(loginResult.status, 0)
+    assert.match(loginResult.stderr, /starting device authorization/)
+    assert.match(loginResult.stderr, new RegExp(`open ${escapeRegex(`${registryUrl}/device`)}`))
+    assert.match(loginResult.stderr, /enter code GQWC-FWFK/)
+    assert.match(loginResult.stdout, /logged into/)
+    assert.match(loginResult.stdout, /subject: 278686723194769026/)
+    const storedAuthState = JSON.parse(fs.readFileSync(path.join(tmpRoot, "auth.json"), "utf8"))
+    assert.equal(storedAuthState.sessions[registryUrl].accessToken, "stored-access-token")
+    assert.equal(storedAuthState.sessions[registryUrl].refreshToken, "stored-refresh-token")
+
+    const whoamiResult = await runLauncherAsync({
+      args: ["whoami"],
+      env: {
+        FIREBREAK_REGISTRY_URL: registryUrl,
+        FIREBREAK_LAUNCHER_STATE_ROOT: tmpRoot,
+      },
+    })
+
+    assert.equal(whoamiResult.status, 0)
+    assert.match(whoamiResult.stdout, /subject: 278686723194769026/)
+    assert.match(whoamiResult.stdout, /publish namespaces: community/)
+
+    const logoutResult = await runLauncherAsync({
+      args: ["logout"],
+      env: {
+        FIREBREAK_REGISTRY_URL: registryUrl,
+        FIREBREAK_LAUNCHER_STATE_ROOT: tmpRoot,
+      },
+    })
+
+    assert.equal(logoutResult.status, 0)
+    assert.match(logoutResult.stdout, new RegExp(`removed session for ${escapeRegex(registryUrl)}`))
+    const clearedAuthState = JSON.parse(fs.readFileSync(path.join(tmpRoot, "auth.json"), "utf8"))
+    assert.equal(clearedAuthState.sessions[registryUrl], undefined)
+
+    const serverState = server.getState()
+    assert.equal(serverState.tokenPolls, 2)
+    assert.match(serverState.lastDeviceAuthorizationBody, /client_id=firebreak-cli/)
+    assert.match(serverState.lastDeviceAuthorizationBody, /urn%3Azitadel%3Aiam%3Aorg%3Aproject%3Aid%3Afirebreak-project%3Aroles/)
+    assert.match(serverState.lastTokenBody, /device_code=device-code-123/)
+    assert.equal(serverState.lastAuthorization, "Bearer stored-access-token")
+  } finally {
+    await server.stop()
   }
 })

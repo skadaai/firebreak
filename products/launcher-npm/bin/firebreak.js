@@ -15,6 +15,7 @@ const MONOREPO_RUNNER_PATH = ["products", "runner"]
 const MONOREPO_REGISTRY_BIN_PATH = ["products", "registry", "bin", "firebreak-registry.js"]
 const MONOREPO_BUILDER_BIN_PATH = ["products", "builder", "bin", "firebreak-builder.js"]
 const COMMUNITY_ROOT_PATH = ["community"]
+const AUTH_STATE_FILE_NAME = "auth.json"
 const LIBEXEC_FILES = [
   "firebreak.sh",
   "firebreak-init.sh",
@@ -22,7 +23,7 @@ const LIBEXEC_FILES = [
   "firebreak-project-config.sh"
 ]
 const HELP_COMMANDS = new Set(["", "help", "-h", "--help"])
-const LOCAL_ONLY_COMMANDS = new Set(["", "help", "-h", "--help", "init", "doctor", "vms", "search", "inspect", "versions", "whoami", "publish-status"])
+const LOCAL_ONLY_COMMANDS = new Set(["", "help", "-h", "--help", "init", "doctor", "vms", "search", "inspect", "versions", "whoami", "publish-status", "login", "logout"])
 const ORA_SPINNER_NAME = "dots"
 const BUILD_SILENCE_WARNING_MS = 30000
 const BUILD_HEARTBEAT_POLL_MS = 10000
@@ -242,18 +243,110 @@ const normalizeRegistryUrl = (rawUrl) => {
   }
 }
 
-const resolveHostedAuthToken = (commandName, required = false) => {
-  const token = process.env.FIREBREAK_AUTH_TOKEN || ""
-  if (required && !token) {
-    fail(`firebreak ${commandName} requires FIREBREAK_AUTH_TOKEN when using FIREBREAK_REGISTRY_URL`)
+const resolveLauncherStateRoot = () => {
+  if (process.env.FIREBREAK_LAUNCHER_STATE_ROOT) {
+    return path.resolve(process.env.FIREBREAK_LAUNCHER_STATE_ROOT)
   }
 
-  return token
+  const xdgStateHome = process.env.XDG_STATE_HOME
+  if (xdgStateHome) {
+    return path.join(xdgStateHome, "firebreak")
+  }
+
+  return path.join(os.homedir(), ".local", "state", "firebreak")
 }
 
-const buildRegistryRequestHeaders = ({ commandName, requireAuth, contentType }) => {
+const resolveAuthStatePath = () => path.join(resolveLauncherStateRoot(), AUTH_STATE_FILE_NAME)
+
+const loadAuthState = () => {
+  const authStatePath = resolveAuthStatePath()
+  if (!pathExists(authStatePath)) {
+    return {
+      sessions: {},
+    }
+  }
+
+  try {
+    const parsed = JSON.parse(fs.readFileSync(authStatePath, "utf8"))
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      fail(`invalid Firebreak auth state file: ${authStatePath}`)
+    }
+
+    return {
+      sessions: parsed.sessions && typeof parsed.sessions === "object" && !Array.isArray(parsed.sessions)
+        ? parsed.sessions
+        : {},
+    }
+  } catch (error) {
+    fail(`unable to read Firebreak auth state: ${error.message}`)
+  }
+}
+
+const writeAuthState = (state) => {
+  const stateRoot = resolveLauncherStateRoot()
+  fs.mkdirSync(stateRoot, { recursive: true, mode: 0o700 })
+  fs.writeFileSync(resolveAuthStatePath(), `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 })
+}
+
+const readStoredRegistrySession = (registryUrl) => {
+  const session = loadAuthState().sessions[registryUrl]
+  if (!session || typeof session !== "object") {
+    return null
+  }
+
+  return session
+}
+
+const storeRegistrySession = (registryUrl, session) => {
+  const state = loadAuthState()
+  state.sessions[registryUrl] = session
+  writeAuthState(state)
+}
+
+const clearStoredRegistrySession = (registryUrl) => {
+  const state = loadAuthState()
+  if (!state.sessions[registryUrl]) {
+    return false
+  }
+
+  delete state.sessions[registryUrl]
+  writeAuthState(state)
+  return true
+}
+
+const resolveHostedAuthToken = ({ commandName, registryUrl, required = false }) => {
+  const envToken = process.env.FIREBREAK_AUTH_TOKEN || ""
+  if (envToken) {
+    return envToken
+  }
+
+  if (!registryUrl) {
+    if (required) {
+      fail(`firebreak ${commandName} requires FIREBREAK_REGISTRY_URL`)
+    }
+
+    return ""
+  }
+
+  const session = readStoredRegistrySession(registryUrl)
+  if (session && typeof session.accessToken === "string" && session.accessToken.length > 0) {
+    if (typeof session.expiresAt === "string" && Date.parse(session.expiresAt) <= Date.now()) {
+      fail(`stored Firebreak session for ${registryUrl} has expired; run \`firebreak login\` again or set FIREBREAK_AUTH_TOKEN`)
+    }
+
+    return session.accessToken
+  }
+
+  if (required) {
+    fail(`firebreak ${commandName} requires FIREBREAK_AUTH_TOKEN or \`firebreak login\` when using FIREBREAK_REGISTRY_URL`)
+  }
+
+  return ""
+}
+
+const buildRegistryRequestHeaders = ({ commandName, registryUrl, requireAuth, contentType }) => {
   const headers = {}
-  const token = resolveHostedAuthToken(commandName, requireAuth)
+  const token = resolveHostedAuthToken({ commandName, registryUrl, required: requireAuth })
   if (token) {
     headers.authorization = `Bearer ${token}`
   }
@@ -342,6 +435,46 @@ const postRegistryJson = async ({ url, body, headers, failureMessage }) => (
   })
 )
 
+const fetchRegistryMeta = async (registryUrl) => (
+  fetchRegistryJson({
+    url: new URL("/v1/meta", registryUrl),
+    init: {},
+    failureMessage: "registry metadata query failed",
+  })
+)
+
+const postFormJson = async ({ url, form, failureMessage }) => {
+  let response
+
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      body: form,
+    })
+  } catch (error) {
+    fail(`${failureMessage}: ${error.message}`)
+  }
+
+  const bodyText = await response.text()
+  let payload = {}
+  if (bodyText) {
+    try {
+      payload = JSON.parse(bodyText)
+    } catch (error) {
+      fail(`${failureMessage}: ${error.message}`)
+    }
+  }
+
+  return {
+    ok: response.ok,
+    status: response.status,
+    payload,
+  }
+}
+
 const runRegistryRead = async ({ localRoot, access, requestedReference, commandName, commandArgs }) => {
   if (access.kind === "state-root") {
     const monorepoRoot = resolveMonorepoRoot(localRoot)
@@ -368,6 +501,7 @@ const runRegistryRead = async ({ localRoot, access, requestedReference, commandN
       init: {
         headers: buildRegistryRequestHeaders({
           commandName,
+          registryUrl: access.registryUrl,
           requireAuth: false,
         }),
       },
@@ -386,6 +520,7 @@ const runRegistryRead = async ({ localRoot, access, requestedReference, commandN
       init: {
         headers: buildRegistryRequestHeaders({
           commandName,
+          registryUrl: access.registryUrl,
           requireAuth: false,
         }),
       },
@@ -410,6 +545,7 @@ const runRegistryRead = async ({ localRoot, access, requestedReference, commandN
       init: {
         headers: buildRegistryRequestHeaders({
           commandName,
+          registryUrl: access.registryUrl,
           requireAuth: false,
         }),
       },
@@ -423,6 +559,7 @@ const runRegistryRead = async ({ localRoot, access, requestedReference, commandN
       init: {
         headers: buildRegistryRequestHeaders({
           commandName,
+          registryUrl: access.registryUrl,
           requireAuth: true,
         }),
       },
@@ -436,6 +573,7 @@ const runRegistryRead = async ({ localRoot, access, requestedReference, commandN
       init: {
         headers: buildRegistryRequestHeaders({
           commandName,
+          registryUrl: access.registryUrl,
           requireAuth: true,
         }),
       },
@@ -749,6 +887,133 @@ const sleep = async (delayMs) => {
   await new Promise((resolve) => setTimeout(resolve, delayMs))
 }
 
+const requireNonEmptyString = (value, label) => {
+  if (typeof value !== "string" || value.length === 0) {
+    fail(label)
+  }
+
+  return value
+}
+
+const resolveRegistryLoginConfig = async (registryUrl) => {
+  const meta = await fetchRegistryMeta(registryUrl)
+  const login = meta.auth?.login || null
+
+  if (meta.authMode !== "zitadel" || !login) {
+    fail("firebreak login requires a registry that exposes Zitadel login metadata")
+  }
+
+  return {
+    issuer: requireNonEmptyString(login.issuer, "registry login metadata is missing auth.login.issuer"),
+    clientId: requireNonEmptyString(login.clientId, "registry login metadata is missing auth.login.clientId"),
+    deviceAuthorizationEndpoint: requireNonEmptyString(
+      login.deviceAuthorizationEndpoint,
+      "registry login metadata is missing auth.login.deviceAuthorizationEndpoint",
+    ),
+    tokenEndpoint: requireNonEmptyString(login.tokenEndpoint, "registry login metadata is missing auth.login.tokenEndpoint"),
+    scopes: Array.isArray(login.scopes) ? login.scopes.filter((entry) => typeof entry === "string" && entry.length > 0) : [],
+  }
+}
+
+const performZitadelDeviceLogin = async (registryUrl) => {
+  const loginConfig = await resolveRegistryLoginConfig(registryUrl)
+  const deviceAuthorization = await runAsyncStep({
+    prefix: "firebreak login",
+    label: "starting device authorization",
+    action: async () => {
+      const response = await postFormJson({
+        url: loginConfig.deviceAuthorizationEndpoint,
+        form: new URLSearchParams({
+          client_id: loginConfig.clientId,
+          scope: loginConfig.scopes.join(" "),
+        }),
+        failureMessage: "device authorization request failed",
+      })
+
+      if (!response.ok) {
+        fail(response.payload.error_description || response.payload.error || "device authorization request failed")
+      }
+
+      return response.payload
+    },
+  })
+
+  const deviceCode = requireNonEmptyString(deviceAuthorization.device_code, "device authorization response is missing device_code")
+  const userCode = requireNonEmptyString(deviceAuthorization.user_code, "device authorization response is missing user_code")
+  const verificationUri = requireNonEmptyString(
+    deviceAuthorization.verification_uri,
+    "device authorization response is missing verification_uri",
+  )
+  const verificationUriComplete = typeof deviceAuthorization.verification_uri_complete === "string"
+    ? deviceAuthorization.verification_uri_complete
+    : ""
+  const expiresInSeconds = Number(deviceAuthorization.expires_in ?? 0)
+  let pollDelayMs = Math.max(10, Number(deviceAuthorization.interval ?? 5) * 1000)
+
+  if (!Number.isFinite(expiresInSeconds) || expiresInSeconds <= 0) {
+    fail("device authorization response is missing a valid expires_in value")
+  }
+
+  process.stderr.write(`firebreak login: open ${verificationUri}\n`)
+  process.stderr.write(`firebreak login: enter code ${userCode}\n`)
+  if (verificationUriComplete) {
+    process.stderr.write(`firebreak login: direct link ${verificationUriComplete}\n`)
+  }
+
+  const deadlineMs = Date.now() + (expiresInSeconds * 1000)
+  while (Date.now() < deadlineMs) {
+    await sleep(pollDelayMs)
+
+    const response = await postFormJson({
+      url: loginConfig.tokenEndpoint,
+      form: new URLSearchParams({
+        grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+        device_code: deviceCode,
+        client_id: loginConfig.clientId,
+      }),
+      failureMessage: "device token polling failed",
+    })
+
+    if (response.ok) {
+      const accessToken = requireNonEmptyString(response.payload.access_token, "token response is missing access_token")
+      const tokenType = requireNonEmptyString(response.payload.token_type, "token response is missing token_type")
+      const expiresIn = Number(response.payload.expires_in ?? 0)
+      if (!Number.isFinite(expiresIn) || expiresIn <= 0) {
+        fail("token response is missing a valid expires_in value")
+      }
+
+      return {
+        issuer: loginConfig.issuer,
+        clientId: loginConfig.clientId,
+        accessToken,
+        refreshToken: typeof response.payload.refresh_token === "string" ? response.payload.refresh_token : "",
+        tokenType,
+        scope: typeof response.payload.scope === "string" ? response.payload.scope : loginConfig.scopes.join(" "),
+        expiresAt: new Date(Date.now() + (expiresIn * 1000)).toISOString(),
+      }
+    }
+
+    const errorCode = response.payload.error || "authorization_pending"
+    if (errorCode === "authorization_pending") {
+      continue
+    }
+    if (errorCode === "slow_down") {
+      pollDelayMs *= 2
+      continue
+    }
+    if (errorCode === "access_denied") {
+      fail("device authorization was denied")
+    }
+    if (errorCode === "expired_token" || errorCode === "invalid_grant") {
+      fail("device authorization expired; run `firebreak login` again")
+    }
+
+    fail(response.payload.error_description || errorCode)
+  }
+
+  fail("device authorization timed out; run `firebreak login` again")
+}
+
 const waitForBuildSubmission = async ({ localRoot, access, submissionId }) => {
   let lastStatus = ""
 
@@ -938,6 +1203,7 @@ const runPublicPublish = async () => {
         }),
         headers: buildRegistryRequestHeaders({
           commandName: "publish",
+          registryUrl: registryAccess.registryUrl,
           requireAuth: true,
         }),
         failureMessage: "publication submission failed",
@@ -1023,6 +1289,7 @@ const runPublicPublish = async () => {
           body: form,
           headers: buildRegistryRequestHeaders({
             commandName: "publish",
+            registryUrl: registryAccess.registryUrl,
             requireAuth: true,
           }),
           failureMessage: "trusted build submission failed",
@@ -1195,6 +1462,69 @@ const runWhoamiCommand = async () => {
     `organizations: ${(payload.subject?.organizationIds || []).join(", ") || "none"}`,
     `publish namespaces: ${(payload.publishNamespaces || []).join(", ") || "none"}`,
   ].join("\n") + "\n")
+}
+
+const runLoginCommand = async () => {
+  const { jsonOutput } = parseStandaloneJsonFlag(args.slice(1), "login")
+  const access = resolveRegistryReadAccess("login")
+  if (access.kind !== "url") {
+    fail("firebreak login requires FIREBREAK_REGISTRY_URL")
+  }
+
+  const session = await performZitadelDeviceLogin(access.registryUrl)
+  const payload = await fetchRegistryJson({
+    url: new URL("/v1/whoami", access.registryUrl),
+    init: {
+      headers: {
+        authorization: `Bearer ${session.accessToken}`,
+      },
+    },
+    failureMessage: "registry whoami query failed after login",
+  })
+
+  storeRegistrySession(access.registryUrl, session)
+
+  const result = {
+    stored: "session",
+    registryUrl: access.registryUrl,
+    expiresAt: session.expiresAt,
+    subject: payload.subject,
+    publishNamespaces: payload.publishNamespaces || [],
+  }
+
+  if (jsonOutput) {
+    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`)
+    return
+  }
+
+  process.stdout.write([
+    `logged into ${access.registryUrl}`,
+    `subject: ${payload.subject?.subjectId || "unknown"}`,
+    `display: ${payload.subject?.displayName || "unknown"}`,
+    `publish namespaces: ${(payload.publishNamespaces || []).join(", ") || "none"}`,
+    `expires at: ${session.expiresAt}`,
+  ].join("\n") + "\n")
+}
+
+const runLogoutCommand = () => {
+  const { jsonOutput } = parseStandaloneJsonFlag(args.slice(1), "logout")
+  const access = resolveRegistryReadAccess("logout")
+  if (access.kind !== "url") {
+    fail("firebreak logout requires FIREBREAK_REGISTRY_URL")
+  }
+
+  const removed = clearStoredRegistrySession(access.registryUrl)
+  const payload = {
+    removed,
+    registryUrl: access.registryUrl,
+  }
+
+  if (jsonOutput) {
+    process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`)
+    return
+  }
+
+  process.stdout.write(`${removed ? "removed" : "no stored"} session for ${access.registryUrl}\n`)
 }
 
 const runPublishStatusCommand = async () => {
@@ -1578,6 +1908,23 @@ if (topLevelCommand === "whoami") {
   }).catch((error) => {
     fail(`unexpected whoami error: ${error.message}`)
   })
+  return
+}
+if (topLevelCommand === "login") {
+  runLoginCommand().then(() => {
+    process.exit(0)
+  }).catch((error) => {
+    fail(`unexpected login error: ${error.message}`)
+  })
+  return
+}
+if (topLevelCommand === "logout") {
+  try {
+    runLogoutCommand()
+    process.exit(0)
+  } catch (error) {
+    fail(`unexpected logout error: ${error.message}`)
+  }
   return
 }
 if (topLevelCommand === "publish-status") {

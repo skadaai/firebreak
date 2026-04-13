@@ -76,6 +76,7 @@ describe("loadRegistryConfig", () => {
       FIREBREAK_REGISTRY_AUTH_MODE: "zitadel",
       FIREBREAK_ZITADEL_ISSUER: "https://firebreak.zitadel.cloud",
       FIREBREAK_ZITADEL_PROJECT_ID: "278686723194769025",
+      FIREBREAK_ZITADEL_CLI_CLIENT_ID: "firebreak-cli",
       FIREBREAK_ZITADEL_INTROSPECTION_CLIENT_ID: "registry-api",
       FIREBREAK_ZITADEL_INTROSPECTION_CLIENT_SECRET: "super-secret",
     })
@@ -84,6 +85,7 @@ describe("loadRegistryConfig", () => {
       mode: "zitadel",
       issuer: "https://firebreak.zitadel.cloud",
       projectId: "278686723194769025",
+      cliClientId: "firebreak-cli",
       introspectionClientId: "registry-api",
       introspectionClientSecret: "super-secret",
     })
@@ -94,6 +96,7 @@ describe("loadRegistryConfig", () => {
       loadRegistryConfig({
         FIREBREAK_REGISTRY_AUTH_MODE: "zitadel",
         FIREBREAK_ZITADEL_PROJECT_ID: "278686723194769025",
+        FIREBREAK_ZITADEL_CLI_CLIENT_ID: "firebreak-cli",
         FIREBREAK_ZITADEL_INTROSPECTION_CLIENT_ID: "registry-api",
         FIREBREAK_ZITADEL_INTROSPECTION_CLIENT_SECRET: "super-secret",
       }),

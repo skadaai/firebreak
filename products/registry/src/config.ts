@@ -32,6 +32,7 @@ const RegistryConfigSchema = Schema.Struct({
       mode: Schema.Literal("zitadel"),
       issuer: Schema.String,
       projectId: Schema.String,
+      cliClientId: Schema.String,
       introspectionClientId: Schema.String,
       introspectionClientSecret: Schema.String,
     }),
@@ -102,6 +103,7 @@ const loadAuthConfig = (env: Record<string, string | undefined>): RegistryAuthCo
   if (rawMode === "zitadel") {
     const issuer = env.FIREBREAK_ZITADEL_ISSUER?.trim()
     const projectId = env.FIREBREAK_ZITADEL_PROJECT_ID?.trim()
+    const cliClientId = env.FIREBREAK_ZITADEL_CLI_CLIENT_ID?.trim()
     const introspectionClientId = env.FIREBREAK_ZITADEL_INTROSPECTION_CLIENT_ID?.trim()
     const introspectionClientSecret = env.FIREBREAK_ZITADEL_INTROSPECTION_CLIENT_SECRET?.trim()
 
@@ -110,6 +112,9 @@ const loadAuthConfig = (env: Record<string, string | undefined>): RegistryAuthCo
     }
     if (!projectId) {
       throw new Error("FIREBREAK_ZITADEL_PROJECT_ID is required when auth mode is zitadel")
+    }
+    if (!cliClientId) {
+      throw new Error("FIREBREAK_ZITADEL_CLI_CLIENT_ID is required when auth mode is zitadel")
     }
     if (!introspectionClientId) {
       throw new Error("FIREBREAK_ZITADEL_INTROSPECTION_CLIENT_ID is required when auth mode is zitadel")
@@ -122,6 +127,7 @@ const loadAuthConfig = (env: Record<string, string | undefined>): RegistryAuthCo
       mode: "zitadel",
       issuer,
       projectId,
+      cliClientId,
       introspectionClientId,
       introspectionClientSecret,
     }

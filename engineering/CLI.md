@@ -49,6 +49,8 @@ firebreak build ./community/agent-orchestrator --version 0.1.0
 
 For Git-backed local package roots, `firebreak build <path>` can now derive repository URL, commit, and a local development version automatically when those flags are omitted. `firebreak publish <path>` now has two concrete execution paths: local state-root publishing still performs the build locally for development, while hosted publishing submits metadata plus a source bundle, creates a persisted build submission, and waits on registry-tracked submission state while a separate builder worker performs the trusted build. `firebreak publish-status <submission-id>`, `firebreak versions`, `firebreak inspect`, and `firebreak run scope/name` resolve against persisted registry state.
 
+`firebreak login` is now part of that hosted path as well. The launcher reads Zitadel login metadata from the registry, runs device authorization, stores the resulting session under launcher state, and reuses that session for `whoami`, hosted `publish`, and `publish-status` unless `FIREBREAK_AUTH_TOKEN` is set explicitly.
+
 ### Consumer
 
 ```sh

@@ -72,6 +72,7 @@ Hosted auth model:
 - supported hosted auth modes are `dev-static-token` and `zitadel`
 - `FIREBREAK_REGISTRY_DEV_TOKENS_JSON` defines temporary bearer tokens and subject identity
 - `FIREBREAK_ZITADEL_ISSUER`, `FIREBREAK_ZITADEL_PROJECT_ID`, `FIREBREAK_ZITADEL_INTROSPECTION_CLIENT_ID`, and `FIREBREAK_ZITADEL_INTROSPECTION_CLIENT_SECRET` enable Zitadel-backed bearer-token validation
+- `FIREBREAK_ZITADEL_CLI_CLIENT_ID` lets the registry publish launcher login metadata through `GET /v1/meta`
 - the Zitadel adapter introspects opaque bearer tokens and maps only subject id, resource-owner org id, and project roles into Firebreak subject state
 - `FIREBREAK_REGISTRY_RESERVED_NAMESPACES_JSON` seeds reserved namespaces such as `community`
 - `GET /v1/whoami` returns the authenticated subject plus publishable namespaces

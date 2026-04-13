@@ -186,7 +186,51 @@ describe("createRegistryApp", () => {
       host: "127.0.0.1",
       port: 3100,
       authMode: "none",
+      auth: {
+        mode: "none",
+        login: null,
+      },
     })
+  })
+
+  test("publishes Zitadel login hints through metadata", async () => {
+    const app = createRegistryApp({
+      host: "127.0.0.1",
+      port: 3100,
+      stateRoot: "/tmp/firebreak-registry",
+      auth: {
+        mode: "zitadel",
+        issuer: "https://firebreak.zitadel.cloud",
+        projectId: "278686723194769025",
+        cliClientId: "firebreak-cli",
+        introspectionClientId: "registry-api",
+        introspectionClientSecret: "super-secret",
+      },
+      reservedNamespaces: [],
+    })
+    const response = await app.handle(new Request("http://firebreak.local/v1/meta"))
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual(expect.objectContaining({
+      authMode: "zitadel",
+      auth: {
+        mode: "zitadel",
+        login: {
+          provider: "zitadel",
+          issuer: "https://firebreak.zitadel.cloud",
+          clientId: "firebreak-cli",
+          deviceAuthorizationEndpoint: "https://firebreak.zitadel.cloud/oauth/v2/device_authorization",
+          tokenEndpoint: "https://firebreak.zitadel.cloud/oauth/v2/token",
+          scopes: [
+            "openid",
+            "profile",
+            "email",
+            "urn:zitadel:iam:org:project:id:278686723194769025:aud",
+            "urn:zitadel:iam:org:project:id:278686723194769025:roles",
+          ],
+        },
+      },
+    }))
   })
 
   test("serves published catalog, inspect, and source bundle routes", async () => {

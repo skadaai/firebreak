@@ -26,6 +26,7 @@ export type RegistryAuthConfig =
       mode: "zitadel"
       issuer: string
       projectId: string
+      cliClientId: string
       introspectionClientId: string
       introspectionClientSecret: string
     }
@@ -33,6 +34,33 @@ export type RegistryAuthConfig =
 export type RegistryAuthProvider = {
   mode: RegistryAuthConfig["mode"]
   authenticateRequest: (request: Request) => Promise<AuthenticatedSubject | null>
+}
+
+export const describeRegistryAuth = (config: RegistryAuthConfig) => {
+  if (config.mode !== "zitadel") {
+    return {
+      mode: config.mode,
+      login: null,
+    }
+  }
+
+  return {
+    mode: config.mode,
+    login: {
+      provider: "zitadel" as const,
+      issuer: config.issuer,
+      clientId: config.cliClientId,
+      deviceAuthorizationEndpoint: `${config.issuer.replace(/\/$/u, "")}/oauth/v2/device_authorization`,
+      tokenEndpoint: `${config.issuer.replace(/\/$/u, "")}/oauth/v2/token`,
+      scopes: [
+        "openid",
+        "profile",
+        "email",
+        `urn:zitadel:iam:org:project:id:${config.projectId}:aud`,
+        `urn:zitadel:iam:org:project:id:${config.projectId}:roles`,
+      ],
+    },
+  }
 }
 
 const parseBearerToken = (request: Request): string | null => {

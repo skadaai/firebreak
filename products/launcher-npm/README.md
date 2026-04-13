@@ -19,6 +19,8 @@ Current user-facing behavior:
 - `npx firebreak inspect <scope/name|scope/name@version>`
 - `npx firebreak versions <scope/name>`
 - `npx firebreak publish-status <submission-id>`
+- `npx firebreak login`
+- `npx firebreak logout`
 - `npx firebreak whoami`
 - `npx firebreak run <workload>`
 - `npx firebreak run scope/name`
@@ -40,7 +42,7 @@ Current `publish` behavior:
 - creates a hosted build submission when publishing through `FIREBREAK_REGISTRY_URL`
 - waits on persisted hosted build-submission state instead of holding one inline build request open
 - publishes a release when the declared system matrix is satisfied
-- requires `FIREBREAK_AUTH_TOKEN` for hosted writes through `FIREBREAK_REGISTRY_URL`
+- requires hosted auth for writes through `FIREBREAK_REGISTRY_URL`
 - currently supports Linux hosts only and only for the current host system
 
 Current registry-backed read behavior:
@@ -54,6 +56,11 @@ Current registry-backed read behavior:
 
 If `FIREBREAK_REGISTRY_URL` points at a running registry service, the launcher consumes published package metadata and source bundles over HTTP.
 
-If `FIREBREAK_AUTH_TOKEN` is set alongside `FIREBREAK_REGISTRY_URL`, the launcher also sends that bearer token to hosted registry endpoints that support authenticated identity and publication flows.
+Hosted auth behavior:
+
+- `firebreak login` reads Zitadel login metadata from `GET /v1/meta`, runs the device-authorization flow, and stores the resulting session under `FIREBREAK_LAUNCHER_STATE_ROOT` or the default XDG state root
+- `firebreak logout` removes the stored session for the current `FIREBREAK_REGISTRY_URL`
+- `firebreak whoami`, hosted `firebreak publish`, and `firebreak publish-status` reuse the stored session automatically
+- `FIREBREAK_AUTH_TOKEN` still overrides stored session state when it is set explicitly
 
 If `FIREBREAK_REGISTRY_STATE_ROOT` points at a registry state root with released packages, the launcher can also resolve those packages directly for local development without needing a separate service process.

@@ -17,6 +17,7 @@ describe("createRegistryAuthProvider", () => {
       mode: "zitadel",
       issuer: "https://firebreak.zitadel.cloud/",
       projectId: "278686723194769025",
+      cliClientId: "firebreak-cli",
       introspectionClientId: "registry-api",
       introspectionClientSecret: "super-secret",
     }, {
@@ -80,6 +81,7 @@ describe("createRegistryAuthProvider", () => {
       mode: "zitadel",
       issuer: "https://firebreak.zitadel.cloud",
       projectId: "278686723194769025",
+      cliClientId: "firebreak-cli",
       introspectionClientId: "registry-api",
       introspectionClientSecret: "super-secret",
     }, {
@@ -102,6 +104,7 @@ describe("createRegistryAuthProvider", () => {
       mode: "zitadel",
       issuer: "https://firebreak.zitadel.cloud",
       projectId: "278686723194769025",
+      cliClientId: "firebreak-cli",
       introspectionClientId: "registry-api",
       introspectionClientSecret: "super-secret",
     }, {
@@ -124,6 +127,7 @@ describe("createRegistryAuthProvider", () => {
       mode: "zitadel",
       issuer: "https://firebreak.zitadel.cloud",
       projectId: "278686723194769025",
+      cliClientId: "firebreak-cli",
       introspectionClientId: "registry-api",
       introspectionClientSecret: "super-secret",
     }, {

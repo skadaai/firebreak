@@ -5,6 +5,7 @@ import { Elysia, t } from "elysia"
 import type { RegistryConfig } from "../config"
 import {
   createRegistryAuthProvider,
+  describeRegistryAuth,
   type RegistryAuthProvider,
   RegistryAuthenticationError,
   requireAuthenticatedSubject,
@@ -32,6 +33,14 @@ const buildHealthPayload = (config: RegistryConfig) => ({
   metadataBackend: registryServiceInfo.metadataBackend,
   stateRoot: config.stateRoot,
   authMode: config.auth.mode,
+})
+
+const buildMetaPayload = (config: RegistryConfig) => ({
+  ...registryServiceInfo,
+  host: config.host,
+  port: config.port,
+  authMode: config.auth.mode,
+  auth: describeRegistryAuth(config.auth),
 })
 
 const withStore = <T>(config: RegistryConfig, fn: (store: ReturnType<typeof openRegistryStateStore>) => T): T => {
@@ -100,12 +109,7 @@ export const createRegistryApp = (config: RegistryConfig) => {
     .group("/v1", (app) =>
       app
         .get("/health", () => buildHealthPayload(config))
-        .get("/meta", () => ({
-          ...registryServiceInfo,
-          host: config.host,
-          port: config.port,
-          authMode: config.auth.mode,
-        }))
+        .get("/meta", () => buildMetaPayload(config))
         .get("/whoami", async ({ request }) => {
           if (authProvider.mode === "none") {
             return badRequest("registry auth is not configured")

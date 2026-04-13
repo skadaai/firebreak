@@ -180,9 +180,6 @@ with open(log_path, "wb") as log_file, open(normalized_log_path, "w", encoding="
             wrapper_trace_log = runtime_metadata.get("wrapper_trace_log", "")
             if "command-stdout-first-byte" in maybe_read_text(wrapper_trace_log):
                 return True
-            runner_stdout_log = runtime_metadata.get("runner_stdout_log", "")
-            if runner_stdout_log and os.path.isfile(runner_stdout_log) and os.path.getsize(runner_stdout_log) > 0:
-                return True
         return False
 
     try:

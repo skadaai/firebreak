@@ -127,12 +127,14 @@ exit 0
 
 const makeFakeBuildNixDir = (tmpRoot) => {
   const binDir = path.join(tmpRoot, "bin")
+  const logPath = path.join(tmpRoot, "nix-build.log")
 
   fs.mkdirSync(binDir, { recursive: true })
   fs.writeFileSync(
     path.join(binDir, "nix"),
     `#!/usr/bin/env sh
 set -eu
+printf '%s\\n' "$*" >>"${logPath}"
 if [ "\${1:-}" = "--version" ]; then
   printf '%s\\n' 'nix smoke shim'
   exit 0
@@ -164,13 +166,16 @@ if [ "$1" = "path-info" ]; then
   printf '%s\\n' '{"/nix/store/firebreak-example":{"narHash":"sha256-q6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s=","narSize":123,"references":[],"signatures":[]}}'
   exit 0
 fi
+if [ "$1" = "run" ]; then
+  exit 0
+fi
 printf '%s\\n' "unexpected nix invocation: $*" >&2
 exit 1
 `,
     { mode: 0o755 }
   )
 
-  return { binDir }
+  return { binDir, logPath }
 }
 
 test("rejects unsupported Linux architectures clearly", () => {
@@ -349,4 +354,68 @@ test("publishes a package root through the rebuilt registry and builder products
   assert.deepEqual(output.missingSystems, [])
   assert.equal(fs.existsSync(path.join(output.sourceSnapshotPath, "firebreak.package.json")), true)
   assert.equal(fs.existsSync(path.join(output.sourceSnapshotPath, "tests", "smoke.nix")), true)
+})
+
+test("reads versions and inspect data from the registry-backed launcher commands and resolves run through the published release", () => {
+  const tmpRoot = makeTempRoot()
+  const packageRoot = createBuildablePackageRoot(tmpRoot)
+  const fakeNix = makeFakeBuildNixDir(tmpRoot)
+  const stateRoot = path.join(tmpRoot, "registry-state")
+
+  const publishResult = runLauncher({
+    args: [
+      "publish",
+      packageRoot,
+      "--version",
+      "0.1.0",
+      "--repository-url",
+      "https://github.com/firebreak/example",
+      "--commit",
+      "abc123def456",
+      "--system",
+      "x86_64-linux",
+    ],
+    env: {
+      FIREBREAK_REGISTRY_STATE_ROOT: stateRoot,
+    },
+    pathEntries: [fakeNix.binDir, process.env.PATH],
+  })
+
+  assert.equal(publishResult.status, 0)
+
+  const versionsResult = runLauncher({
+    args: ["versions", "firebreak/example"],
+    env: {
+      FIREBREAK_REGISTRY_STATE_ROOT: stateRoot,
+    },
+    pathEntries: [fakeNix.binDir, process.env.PATH],
+  })
+
+  assert.equal(versionsResult.status, 0)
+  assert.match(versionsResult.stdout, /Published versions for firebreak\/example/)
+  assert.match(versionsResult.stdout, /0\.1\.0/)
+
+  const inspectResult = runLauncher({
+    args: ["inspect", "firebreak/example"],
+    env: {
+      FIREBREAK_REGISTRY_STATE_ROOT: stateRoot,
+    },
+    pathEntries: [fakeNix.binDir, process.env.PATH],
+  })
+
+  assert.equal(inspectResult.status, 0)
+  assert.match(inspectResult.stdout, /firebreak\/example@0\.1\.0/)
+  assert.match(inspectResult.stdout, /status: published/)
+
+  const runResult = runLauncher({
+    args: ["run", "firebreak/example"],
+    env: {
+      FIREBREAK_REGISTRY_STATE_ROOT: stateRoot,
+    },
+    pathEntries: [fakeNix.binDir, process.env.PATH],
+  })
+
+  assert.equal(runResult.status, 0)
+  const nixLog = fs.readFileSync(fakeNix.logPath, "utf8")
+  assert.match(nixLog, /run path:.*source-snapshot#firebreak-example/)
 })

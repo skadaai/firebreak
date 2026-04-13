@@ -22,7 +22,7 @@ const LIBEXEC_FILES = [
   "firebreak-project-config.sh"
 ]
 const HELP_COMMANDS = new Set(["", "help", "-h", "--help"])
-const LOCAL_ONLY_COMMANDS = new Set(["", "help", "-h", "--help", "init", "doctor", "vms", "search"])
+const LOCAL_ONLY_COMMANDS = new Set(["", "help", "-h", "--help", "init", "doctor", "vms", "search", "inspect", "versions"])
 const ORA_SPINNER_NAME = "dots"
 const BUILD_SILENCE_WARNING_MS = 30000
 const BUILD_HEARTBEAT_POLL_MS = 10000
@@ -229,208 +229,63 @@ const parsePackageReference = (reference) => {
   }
 }
 
-const semverPattern = /^(?<major>0|[1-9]\d*)\.(?<minor>0|[1-9]\d*)\.(?<patch>0|[1-9]\d*)(?:-(?<prerelease>[0-9A-Za-z.-]+))?$/u
+const runRegistryCommand = ({ monorepoRoot, registryBin, registryStateRoot, commandArgs }) => {
+  const result = spawnSync(process.execPath, [registryBin, ...commandArgs], {
+    cwd: monorepoRoot,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      FIREBREAK_REGISTRY_STATE_ROOT: registryStateRoot,
+    },
+  })
 
-const parseSemver = (value) => {
-  const match = semverPattern.exec(value)
-  if (!match) {
-    fail(`registry version is not supported for ordered resolution: ${value}`)
+  if (result.error) {
+    fail(`unable to execute registry product: ${result.error.message}`)
   }
 
-  return {
-    major: Number(match.groups.major),
-    minor: Number(match.groups.minor),
-    patch: Number(match.groups.patch),
-    prerelease: match.groups.prerelease || null,
+  if (result.status !== 0) {
+    fail((result.stderr || result.stdout || "").trim() || "registry product command failed")
   }
+
+  return JSON.parse(result.stdout)
 }
 
-const compareSemverIdentifiers = (left, right) => {
-  const leftNumeric = /^\d+$/u.test(left)
-  const rightNumeric = /^\d+$/u.test(right)
-
-  if (leftNumeric && rightNumeric) {
-    return Number(left) - Number(right)
-  }
-
-  if (leftNumeric) {
-    return -1
-  }
-
-  if (rightNumeric) {
-    return 1
-  }
-
-  return left.localeCompare(right)
-}
-
-const compareSemver = (leftValue, rightValue) => {
-  const left = parseSemver(leftValue)
-  const right = parseSemver(rightValue)
-
-  for (const field of ["major", "minor", "patch"]) {
-    const delta = left[field] - right[field]
-    if (delta !== 0) {
-      return delta
-    }
-  }
-
-  if (left.prerelease === right.prerelease) {
-    return 0
-  }
-
-  if (left.prerelease === null) {
-    return 1
-  }
-
-  if (right.prerelease === null) {
-    return -1
-  }
-
-  const leftParts = left.prerelease.split(".")
-  const rightParts = right.prerelease.split(".")
-  const length = Math.max(leftParts.length, rightParts.length)
-  for (let index = 0; index < length; index += 1) {
-    const leftPart = leftParts[index]
-    const rightPart = rightParts[index]
-    if (leftPart === undefined) {
-      return -1
-    }
-    if (rightPart === undefined) {
-      return 1
-    }
-
-    const delta = compareSemverIdentifiers(leftPart, rightPart)
-    if (delta !== 0) {
-      return delta
-    }
-  }
-
-  return 0
-}
-
-const readJsonFile = (targetPath) => JSON.parse(fs.readFileSync(targetPath, "utf8"))
-
-const getRegistryPackageRoot = (stateRoot, packageName) => {
-  const segments = packageName.split("/")
-  return path.join(stateRoot, "packages", ...segments)
-}
-
-const resolveRegistryRelease = (stateRoot, reference) => {
-  const parsedReference = parsePackageReference(reference)
-  if (!parsedReference) {
-    return null
-  }
-
-  const packageRoot = getRegistryPackageRoot(stateRoot, parsedReference.package)
-  const packageMetadataPath = path.join(packageRoot, "package.json")
-  if (!pathExists(packageMetadataPath)) {
-    fail(`unknown published Firebreak package: ${parsedReference.package}`)
-  }
-
-  const packageMetadata = readJsonFile(packageMetadataPath)
-  const candidateVersions = parsedReference.version
-    ? [parsedReference.version]
-    : [...packageMetadata.versions].sort(compareSemver).reverse()
-
-  for (const version of candidateVersions) {
-    const releasePath = path.join(packageRoot, "versions", version, "release.json")
-    if (!pathExists(releasePath)) {
-      if (parsedReference.version) {
-        fail(`Firebreak package version is not released: ${parsedReference.package}@${version}`)
-      }
-      continue
-    }
-
-    const releaseRecord = readJsonFile(releasePath)
-    if (releaseRecord.status !== "published") {
-      if (parsedReference.version) {
-        fail(`Firebreak package version is not released: ${parsedReference.package}@${version}`)
-      }
-      continue
-    }
-
-    if (!parsedReference.version && releaseRecord.channel !== "stable") {
-      continue
-    }
-
-    if (!parsedReference.version && pathExists(path.join(packageRoot, "versions", version, "yank.json"))) {
-      continue
-    }
-
-    return {
-      name: parsedReference.version ? `${parsedReference.package}@${version}` : parsedReference.package,
-      description: releaseRecord.launch.description,
-      flakeRef: releaseRecord.launch.flakeRef,
-      packageName: releaseRecord.launch.packageName,
-    }
-  }
-
-  if (parsedReference.version) {
-    fail(`Firebreak package version is not released: ${parsedReference.package}@${parsedReference.version}`)
-  }
-
-  fail(`Firebreak package has no published stable release: ${parsedReference.package}`)
-}
-
-const listRegistryReleases = (stateRoot) => {
-  const packagesRoot = path.join(stateRoot, "packages")
-  if (!pathExists(packagesRoot)) {
-    return []
-  }
-
-  const entries = []
-  for (const scope of fs.readdirSync(packagesRoot).sort()) {
-    const scopeRoot = path.join(packagesRoot, scope)
-    for (const name of fs.readdirSync(scopeRoot).sort()) {
-      const packageRoot = getRegistryPackageRoot(stateRoot, `${scope}/${name}`)
-      const packageMetadata = readJsonFile(path.join(packageRoot, "package.json"))
-      const candidateVersions = [...packageMetadata.versions].sort(compareSemver).reverse()
-
-      for (const version of candidateVersions) {
-        const releasePath = path.join(packageRoot, "versions", version, "release.json")
-        if (!pathExists(releasePath)) {
-          continue
-        }
-
-        const releaseRecord = readJsonFile(releasePath)
-        if (releaseRecord.status !== "published" || releaseRecord.channel !== "stable") {
-          continue
-        }
-
-        if (pathExists(path.join(packageRoot, "versions", version, "yank.json"))) {
-          continue
-        }
-
-        entries.push({
-          name: `${scope}/${name}`,
-          description: releaseRecord.launch.description,
-          flakeRef: releaseRecord.launch.flakeRef,
-          packageName: releaseRecord.launch.packageName,
-        })
-        break
-      }
-    }
-  }
-
-  return entries
-}
-
-const createRegistryWorkloadRegistry = (stateRoot, requestedReference) => {
+const createRegistryWorkloadRegistry = (localRoot, stateRoot, requestedReference) => {
   if (!pathExists(stateRoot)) {
     fail(`FIREBREAK_REGISTRY_STATE_ROOT does not exist: ${stateRoot}`)
   }
 
+  const monorepoRoot = resolveMonorepoRoot(localRoot)
+  const registryBin = resolveProductBin(monorepoRoot, MONOREPO_REGISTRY_BIN_PATH, "registry product")
   const parsedRequestedReference = requestedReference ? parsePackageReference(requestedReference) : null
-  const entries = parsedRequestedReference
-    ? [resolveRegistryRelease(stateRoot, requestedReference)]
-    : listRegistryReleases(stateRoot)
+  const entries = runRegistryCommand({
+    monorepoRoot,
+    registryBin,
+    registryStateRoot: stateRoot,
+    commandArgs: [
+      "catalog-releases",
+      ...(parsedRequestedReference ? [requestedReference] : []),
+    ],
+  })
+
+  if (parsedRequestedReference && entries.length === 0) {
+    if (parsedRequestedReference.version) {
+      fail(`Firebreak package version is not released: ${parsedRequestedReference.package}@${parsedRequestedReference.version}`)
+    }
+
+    fail(`Firebreak package has no published stable release: ${parsedRequestedReference.package}`)
+  }
 
   if (entries.length === 0) {
     return ""
   }
 
-  return createWorkloadRegistry(entries)
+  return createWorkloadRegistry(entries.map((entry) => ({
+    name: parsedRequestedReference?.version ? `${entry.package}@${entry.version}` : entry.package,
+    description: entry.description,
+    flakeRef: entry.flakeRef,
+    packageName: entry.packageName,
+  })))
 }
 
 const mergeWorkloadRegistries = (registryPaths) => {
@@ -852,6 +707,95 @@ const runPublicPublish = async () => {
   process.stdout.write(publishResult.stdout)
 }
 
+const parseJsonOutputFlag = (argv, commandName) => {
+  const mutableArgs = [...argv]
+  const reference = mutableArgs.shift()
+  if (!reference) {
+    fail(`firebreak ${commandName} requires a package reference`)
+  }
+
+  let jsonOutput = false
+  while (mutableArgs.length > 0) {
+    const token = mutableArgs.shift()
+    if (token === "--json") {
+      jsonOutput = true
+      continue
+    }
+
+    fail(`unsupported firebreak ${commandName} flag: ${token}`)
+  }
+
+  return {
+    reference,
+    jsonOutput,
+  }
+}
+
+const runRegistryReadCommand = ({ commandName, commandArgs, jsonOutput, renderText }) => {
+  const registryStateRoot = process.env.FIREBREAK_REGISTRY_STATE_ROOT || ""
+  if (!registryStateRoot) {
+    fail(`firebreak ${commandName} requires FIREBREAK_REGISTRY_STATE_ROOT`)
+  }
+
+  const localRoot = resolveLocalRoot()
+  const monorepoRoot = resolveMonorepoRoot(localRoot)
+  const registryBin = resolveProductBin(monorepoRoot, MONOREPO_REGISTRY_BIN_PATH, "registry product")
+  const payload = runRegistryCommand({
+    monorepoRoot,
+    registryBin,
+    registryStateRoot,
+    commandArgs,
+  })
+
+  if (jsonOutput) {
+    process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`)
+    return
+  }
+
+  process.stdout.write(renderText(payload))
+}
+
+const runVersionsCommand = () => {
+  const { reference, jsonOutput } = parseJsonOutputFlag(args.slice(1), "versions")
+  runRegistryReadCommand({
+    commandName: "versions",
+    commandArgs: ["versions", reference],
+    jsonOutput,
+    renderText: (payload) => {
+      const versions = Array.isArray(payload.versions) ? payload.versions : []
+      if (versions.length === 0) {
+        return `No published versions for ${reference}\n`
+      }
+
+      return `Published versions for ${reference}\n\n${versions.join("\n")}\n`
+    },
+  })
+}
+
+const runInspectCommand = () => {
+  const { reference, jsonOutput } = parseJsonOutputFlag(args.slice(1), "inspect")
+  runRegistryReadCommand({
+    commandName: "inspect",
+    commandArgs: ["inspect", reference],
+    jsonOutput,
+    renderText: (payload) => {
+      const release = payload.releaseRecord || {}
+      const version = payload.version || "unknown"
+      const description = payload.packageVersionRecord?.description || payload.releaseRecord?.launch?.description || ""
+      const launchFlakeRef = release.launch?.flakeRef || "unavailable"
+      const launchPackageName = release.launch?.packageName || "unavailable"
+      return [
+        `${payload.package}@${version}`,
+        description ? `${description}` : "",
+        `status: ${release.status || "unknown"}`,
+        `channel: ${release.channel || "unknown"}`,
+        `flake: ${launchFlakeRef}`,
+        `package: ${launchPackageName}`,
+      ].filter(Boolean).join("\n") + "\n"
+    },
+  })
+}
+
 const runCommandRequiresNix = () => {
   if (topLevelCommand !== "run") {
     return false;
@@ -1117,7 +1061,7 @@ const runFirebreak = async () => {
 
   const localWorkloadRegistry = localRoot ? createLocalWorkloadRegistry(resolvePublicWorkloadManifest(localRoot), resolveFlakeRef(localRoot)) : ""
   const registryWorkloadRegistry = registryStateRoot
-    ? createRegistryWorkloadRegistry(registryStateRoot, requestedRunTarget)
+    ? createRegistryWorkloadRegistry(localRoot, registryStateRoot, requestedRunTarget)
     : ""
   const effectiveWorkloadRegistry = process.env.FIREBREAK_WORKLOAD_REGISTRY
     || mergeWorkloadRegistries([localWorkloadRegistry, registryWorkloadRegistry])
@@ -1189,6 +1133,14 @@ if (topLevelCommand === "publish") {
     fail(`unexpected publish error: ${error.message}`)
   })
   return
+}
+if (topLevelCommand === "versions") {
+  runVersionsCommand()
+  process.exit(0)
+}
+if (topLevelCommand === "inspect") {
+  runInspectCommand()
+  process.exit(0)
 }
 runFirebreak().catch((error) => {
   fail(`unexpected launcher error: ${error.message}`)

@@ -16,6 +16,8 @@ Current user-facing behavior:
 - `npx firebreak publish <path> [--version <version>] [--repository-url <https-url>] [--commit <commit>] [--system <system>]`
 - `npx firebreak vms`
 - `npx firebreak search <term>`
+- `npx firebreak inspect <scope/name|scope/name@version>`
+- `npx firebreak versions <scope/name>`
 - `npx firebreak run <workload>`
 - `npx firebreak run scope/name`
 
@@ -35,5 +37,11 @@ Current `publish` behavior:
 - snapshots the declared source closure into the registry state root
 - records a local release when the declared system matrix is satisfied
 - currently supports Linux hosts only and only for the current host system
+
+Current registry-backed read behavior:
+
+- `firebreak versions <scope/name>` reads published versions from the registry state root
+- `firebreak inspect <scope/name|scope/name@version>` inspects persisted package, publication, and release metadata
+- `firebreak run scope/name` resolves released packages from the registry state root instead of scraping the old file layout
 
 If `FIREBREAK_REGISTRY_STATE_ROOT` points at a registry state root with released packages, the launcher merges those released package refs into the public workload catalog without requiring a separate runtime path.

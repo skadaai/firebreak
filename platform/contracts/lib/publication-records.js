@@ -101,7 +101,9 @@ export const validatePublicationRecord = (value) => {
       value.requiredCapabilities || [],
       "publicationRecord.requiredCapabilities"
     ),
-    authorSignature: normalizeSignatureRecord(value.authorSignature, "publicationRecord.authorSignature"),
+    authorSignature: value.authorSignature
+      ? normalizeSignatureRecord(value.authorSignature, "publicationRecord.authorSignature")
+      : null,
   }
 }
 

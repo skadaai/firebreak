@@ -60,6 +60,22 @@ const makeStore = () => {
 }
 
 describe("openRegistryStateStore", () => {
+  test("persists namespace ownership records and protects reserved namespaces", () => {
+    const { store } = makeStore()
+
+    const namespaceRecord = store.upsertNamespaceRecord({
+      namespace: "openai",
+      owner: {
+        kind: "subject",
+        externalId: "subject/openai-maintainer",
+      },
+      reserved: false,
+    })
+
+    expect(store.getNamespaceRecord("openai")).toEqual(namespaceRecord)
+    expect(store.listNamespaceRecords()).toEqual([namespaceRecord])
+  })
+
   test("persists prepared publications and lists package versions", () => {
     const packageRoot = makePackageRoot()
     const preparedPublication = preparePublication({

@@ -8,6 +8,7 @@ import {
 } from "../../../platform/contracts/lib/build-records.js"
 import { loadRegistryConfig } from "./config"
 import { createRegistryApp } from "./http/app"
+import { validateNamespaceRecord } from "./namespace-records"
 import { preparePublication } from "./publication-preparation"
 import { publishLocalRelease, validateLocalBuildResult } from "./release-publication"
 import { registryServiceInfo } from "./service-info"
@@ -56,6 +57,10 @@ type RegistryCommand =
       recordPath: string
     }
   | {
+      kind: "record-namespace"
+      recordPath: string
+    }
+  | {
       kind: "publish-local-release"
       publicationPath: string
       buildResultPath: string
@@ -88,6 +93,7 @@ const usage = [
   "  firebreak-registry record-build <build-record.json>",
   "  firebreak-registry record-validation <validation-record.json>",
   "  firebreak-registry record-release <release-record.json>",
+  "  firebreak-registry record-namespace <namespace-record.json>",
   "  firebreak-registry bundle-publication-source <prepared-publication.json> <output.tar.gz>",
   "  firebreak-registry publish-local-release <prepared-publication.json> <build-result.json>",
   "  firebreak-registry catalog-releases [scope/name|scope/name@version]",
@@ -273,6 +279,16 @@ export const parseRegistryCommand = (argv: readonly string[]): RegistryCommand =
         recordPath: rest[0]!,
       }
     }
+    case "record-namespace": {
+      if (rest.length !== 1) {
+        throw new Error("record-namespace requires a namespace-record JSON path")
+      }
+
+      return {
+        kind: "record-namespace",
+        recordPath: rest[0]!,
+      }
+    }
     case "publish-local-release": {
       if (rest.length !== 2) {
         throw new Error("publish-local-release requires a prepared-publication JSON path and a build-result JSON path")
@@ -346,6 +362,7 @@ export const runRegistryCli = async (
         port: config.port,
         stateRoot: config.stateRoot,
         databasePath: resolveRegistryDatabasePath(config.stateRoot),
+        authMode: config.auth.mode,
       }, null, 2))
       return 0
     }
@@ -356,7 +373,9 @@ export const runRegistryCli = async (
     }
 
     if (command.kind === "submit-publication") {
-      const store = openRegistryStateStore(config.stateRoot)
+      const store = openRegistryStateStore(config.stateRoot, {
+        reservedNamespaces: config.reservedNamespaces,
+      })
       try {
         const persistedPublication = submitPreparedPublication(
           readPreparedPublicationFile(command.publicationPath),
@@ -379,7 +398,9 @@ export const runRegistryCli = async (
     }
 
     if (command.kind === "record-build") {
-      const store = openRegistryStateStore(config.stateRoot)
+      const store = openRegistryStateStore(config.stateRoot, {
+        reservedNamespaces: config.reservedNamespaces,
+      })
       try {
         const record = store.upsertBuildRecord(
           validatePackageBuildRecord(readJsonFile(command.recordPath)),
@@ -397,7 +418,9 @@ export const runRegistryCli = async (
     }
 
     if (command.kind === "record-validation") {
-      const store = openRegistryStateStore(config.stateRoot)
+      const store = openRegistryStateStore(config.stateRoot, {
+        reservedNamespaces: config.reservedNamespaces,
+      })
       try {
         const record = store.upsertValidationRecord(
           validateHostValidationRecord(readJsonFile(command.recordPath)),
@@ -415,7 +438,9 @@ export const runRegistryCli = async (
     }
 
     if (command.kind === "record-release") {
-      const store = openRegistryStateStore(config.stateRoot)
+      const store = openRegistryStateStore(config.stateRoot, {
+        reservedNamespaces: config.reservedNamespaces,
+      })
       try {
         const record = store.upsertReleaseRecord(
           validateReleaseRecord(readJsonFile(command.recordPath)),
@@ -426,6 +451,26 @@ export const runRegistryCli = async (
           version: record.version,
           channel: record.channel,
           status: record.status,
+        }, null, 2))
+        return 0
+      } finally {
+        store.close()
+      }
+    }
+
+    if (command.kind === "record-namespace") {
+      const store = openRegistryStateStore(config.stateRoot, {
+        reservedNamespaces: config.reservedNamespaces,
+      })
+      try {
+        const record = store.upsertNamespaceRecord(
+          validateNamespaceRecord(readJsonFile(command.recordPath)),
+        )
+        io.stdout(JSON.stringify({
+          stored: "namespace",
+          namespace: record.namespace,
+          owner: record.owner,
+          reserved: record.reserved,
         }, null, 2))
         return 0
       } finally {
@@ -451,7 +496,9 @@ export const runRegistryCli = async (
     }
 
     if (command.kind === "catalog-releases") {
-      const store = openRegistryStateStore(config.stateRoot)
+      const store = openRegistryStateStore(config.stateRoot, {
+        reservedNamespaces: config.reservedNamespaces,
+      })
       try {
         io.stdout(JSON.stringify(store.listCatalogReleases(command.reference), null, 2))
         return 0
@@ -461,7 +508,9 @@ export const runRegistryCli = async (
     }
 
     if (command.kind === "versions") {
-      const store = openRegistryStateStore(config.stateRoot)
+      const store = openRegistryStateStore(config.stateRoot, {
+        reservedNamespaces: config.reservedNamespaces,
+      })
       try {
         io.stdout(JSON.stringify({
           package: command.packageName,
@@ -474,7 +523,9 @@ export const runRegistryCli = async (
     }
 
     if (command.kind === "inspect") {
-      const store = openRegistryStateStore(config.stateRoot)
+      const store = openRegistryStateStore(config.stateRoot, {
+        reservedNamespaces: config.reservedNamespaces,
+      })
       try {
         const payload = store.inspectPackage(command.reference)
         if (!payload) {

@@ -12,6 +12,7 @@ const runnerRoot = path.resolve(launcherRoot, "..", "runner")
 const registryRoot = path.resolve(launcherRoot, "..", "registry")
 const launcherBin = path.join(launcherRoot, "bin", "firebreak.js")
 const registryMain = path.join(registryRoot, "src", "main.ts")
+const REGISTRY_AUTH_TOKEN = "firebreak-dev-token"
 
 const makeTempRoot = () => fs.mkdtempSync(path.join(os.tmpdir(), "firebreak-launcher-test-"))
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
@@ -205,6 +206,25 @@ const startRegistryServer = async ({ stateRoot, port }) => {
       FIREBREAK_REGISTRY_STATE_ROOT: stateRoot,
       FIREBREAK_REGISTRY_HOST: "127.0.0.1",
       FIREBREAK_REGISTRY_PORT: String(port),
+      FIREBREAK_REGISTRY_AUTH_MODE: "dev-static-token",
+      FIREBREAK_REGISTRY_DEV_TOKENS_JSON: JSON.stringify([{
+        token: REGISTRY_AUTH_TOKEN,
+        subject: {
+          subjectId: "subject/firebreak-maintainer",
+          displayName: "Firebreak Maintainer",
+          subjectType: "human",
+          organizationIds: ["org/firebreak"],
+          roles: ["maintainer"],
+        },
+      }]),
+      FIREBREAK_REGISTRY_RESERVED_NAMESPACES_JSON: JSON.stringify([{
+        namespace: "firebreak",
+        owner: {
+          kind: "organization",
+          externalId: "org/firebreak",
+        },
+        reserved: true,
+      }]),
     },
     stdio: ["ignore", "pipe", "pipe"],
   })
@@ -511,6 +531,7 @@ test("publishes and resolves packages through FIREBREAK_REGISTRY_URL", async () 
       ],
       env: {
         FIREBREAK_REGISTRY_URL: registryUrl,
+        FIREBREAK_AUTH_TOKEN: REGISTRY_AUTH_TOKEN,
       },
       pathEntries: [fakeNix.binDir, process.env.PATH],
     })
@@ -551,6 +572,19 @@ test("publishes and resolves packages through FIREBREAK_REGISTRY_URL", async () 
     assert.equal(runResult.status, 0)
     const nixLog = fs.readFileSync(fakeNix.logPath, "utf8")
     assert.match(nixLog, new RegExp(`run tarball\\+${escapeRegex(registryUrl)}.*/source-bundle\\.tar\\.gz#firebreak-example`))
+
+    const whoamiResult = runLauncher({
+      args: ["whoami"],
+      env: {
+        FIREBREAK_REGISTRY_URL: registryUrl,
+        FIREBREAK_AUTH_TOKEN: REGISTRY_AUTH_TOKEN,
+      },
+      pathEntries: [fakeNix.binDir, process.env.PATH],
+    })
+
+    assert.equal(whoamiResult.status, 0)
+    assert.match(whoamiResult.stdout, /subject: subject\/firebreak-maintainer/)
+    assert.match(whoamiResult.stdout, /publish namespaces: firebreak/)
   } finally {
     await registry.stop()
   }

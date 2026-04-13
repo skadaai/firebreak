@@ -19,6 +19,7 @@ Current commands:
 - `firebreak-registry record-build <build-record.json>`
 - `firebreak-registry record-validation <validation-record.json>`
 - `firebreak-registry record-release <release-record.json>`
+- `firebreak-registry record-namespace <namespace-record.json>`
 - `firebreak-registry bundle-publication-source <prepared-publication.json> <output.tar.gz>`
 - `firebreak-registry publish-local-release <prepared-publication.json> <build-result.json>`
 - `firebreak-registry catalog-releases [scope/name|scope/name@version]`
@@ -47,6 +48,8 @@ Current scope of the rebuilt slice:
 - local release synthesis from prepared publication plus local builder output
 - release catalog, version listing, and inspect queries over the SQLite registry state
 - hosted HTTP catalog, inspect, version, source-bundle, and publication endpoints
+- hosted auth boundary with a narrow provider interface and a dev static-token adapter
+- namespace ownership records with reserved namespace seeding and hosted publish authorization
 - deterministic source-closure resolution and digest generation
 - explicit CLI command parsing
 - Bun-native tests
@@ -58,6 +61,15 @@ Release resolution model:
 - catalog and inspect responses resolve that tarball into a flake ref at query time
 - local CLI reads resolve to `tarball+file://...`
 - hosted HTTP reads resolve to `tarball+https://...`
+
+Hosted auth model:
+
+- public reads stay anonymous by default
+- hosted writes require configured registry auth
+- current dev adapter uses `FIREBREAK_REGISTRY_AUTH_MODE=dev-static-token`
+- `FIREBREAK_REGISTRY_DEV_TOKENS_JSON` defines temporary bearer tokens and subject identity
+- `FIREBREAK_REGISTRY_RESERVED_NAMESPACES_JSON` seeds reserved namespaces such as `community`
+- `GET /v1/whoami` returns the authenticated subject plus publishable namespaces
 
 Old registry publication and file-state plumbing were intentionally removed instead of being carried forward.
 

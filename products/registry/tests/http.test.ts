@@ -8,6 +8,43 @@ import { publishLocalRelease, validateLocalBuildResult } from "../src/release-pu
 import { createRegistryApp } from "../src/http/app"
 import { openRegistryStateStore, submitPreparedPublication } from "../src/state-store"
 
+const AUTH_TOKEN = "firebreak-dev-token"
+const OUTSIDER_TOKEN = "outsider-dev-token"
+const AUTH_CONFIG = {
+  mode: "dev-static-token" as const,
+  tokens: [
+    {
+      token: AUTH_TOKEN,
+      subject: {
+        subjectId: "subject/firebreak-maintainer",
+        displayName: "Firebreak Maintainer",
+        subjectType: "human" as const,
+        organizationIds: ["org/firebreak"],
+        roles: ["maintainer"],
+      },
+    },
+    {
+      token: OUTSIDER_TOKEN,
+      subject: {
+        subjectId: "subject/outsider",
+        displayName: "Outside Publisher",
+        subjectType: "human" as const,
+        organizationIds: ["org/outsider"],
+        roles: [],
+      },
+    },
+  ],
+}
+
+const RESERVED_NAMESPACES = [{
+  namespace: "community",
+  owner: {
+    kind: "organization" as const,
+    externalId: "org/firebreak",
+  },
+  reserved: true,
+}]
+
 const makePackageRoot = () => {
   const packageRoot = mkdtempSync(path.join(tmpdir(), "firebreak-registry-http-package-"))
   mkdirSync(path.join(packageRoot, "tests"), { recursive: true })
@@ -54,7 +91,9 @@ const createPublishedApp = async () => {
     hostSystems: ["x86_64-linux"],
   })
 
-  const store = openRegistryStateStore(stateRoot)
+  const store = openRegistryStateStore(stateRoot, {
+    reservedNamespaces: RESERVED_NAMESPACES,
+  })
   store.persistPreparedPublication(submitPreparedPublication(
     preparedPublication,
     "community-maintainers",
@@ -82,6 +121,8 @@ const createPublishedApp = async () => {
     host: "127.0.0.1",
     port: 3100,
     stateRoot,
+    auth: AUTH_CONFIG,
+    reservedNamespaces: RESERVED_NAMESPACES,
   })
 }
 
@@ -91,6 +132,10 @@ describe("createRegistryApp", () => {
       host: "127.0.0.1",
       port: 3100,
       stateRoot: "/tmp/firebreak-registry",
+      auth: {
+        mode: "none",
+      },
+      reservedNamespaces: [],
     })
     const response = await app.handle(new Request("http://firebreak.local/health"))
 
@@ -103,6 +148,7 @@ describe("createRegistryApp", () => {
       cacheBackend: "attic",
       metadataBackend: "sqlite",
       stateRoot: "/tmp/firebreak-registry",
+      authMode: "none",
     })
   })
 
@@ -111,6 +157,10 @@ describe("createRegistryApp", () => {
       host: "127.0.0.1",
       port: 3100,
       stateRoot: "/tmp/firebreak-registry",
+      auth: {
+        mode: "none",
+      },
+      reservedNamespaces: [],
     })
     const response = await app.handle(new Request("http://firebreak.local/v1/meta"))
 
@@ -123,6 +173,7 @@ describe("createRegistryApp", () => {
       metadataBackend: "sqlite",
       host: "127.0.0.1",
       port: 3100,
+      authMode: "none",
     })
   })
 
@@ -153,5 +204,125 @@ describe("createRegistryApp", () => {
     expect(bundleResponse.status).toBe(200)
     expect(bundleResponse.headers.get("content-type")).toBe("application/gzip")
     expect((await bundleResponse.arrayBuffer()).byteLength).toBeGreaterThan(0)
+  })
+
+  test("requires auth for whoami and hosted publication writes", async () => {
+    const app = await createPublishedApp()
+
+    const anonymousWhoami = await app.handle(new Request("http://firebreak.local/v1/whoami"))
+    expect(anonymousWhoami.status).toBe(401)
+
+    const authenticatedWhoami = await app.handle(new Request("http://firebreak.local/v1/whoami", {
+      headers: {
+        authorization: `Bearer ${AUTH_TOKEN}`,
+      },
+    }))
+    expect(authenticatedWhoami.status).toBe(200)
+    expect(await authenticatedWhoami.json()).toEqual({
+      subject: AUTH_CONFIG.tokens[0]!.subject,
+      publishNamespaces: ["community"],
+    })
+
+    const anonymousPublication = await app.handle(new Request("http://firebreak.local/v1/publications", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        preparedPublication: {
+          packageVersionRecord: {
+            package: "community/example",
+          },
+        },
+      }),
+    }))
+    expect(anonymousPublication.status).toBe(401)
+  })
+
+  test("rejects hosted publication into unauthorized namespaces", async () => {
+    const stateRoot = mkdtempSync(path.join(tmpdir(), "firebreak-registry-http-forbidden-state-"))
+    const packageRoot = makePackageRoot()
+    const preparedPublication = preparePublication({
+      packageRoot,
+      version: "0.1.0",
+      repositoryUrl: "https://github.com/firebreak/example",
+      commit: "abc123def456",
+      systems: ["x86_64-linux"],
+      hostSystems: ["x86_64-linux"],
+    })
+
+    const app = createRegistryApp({
+      host: "127.0.0.1",
+      port: 3100,
+      stateRoot,
+      auth: AUTH_CONFIG,
+      reservedNamespaces: [],
+    })
+
+    const response = await app.handle(new Request("http://firebreak.local/v1/publications", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${AUTH_TOKEN}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        preparedPublication,
+      }),
+    }))
+
+    expect(response.status).toBe(403)
+    expect(await response.text()).toContain("unknown namespace")
+  })
+
+  test("allows authorized community publication and rejects outsiders", async () => {
+    const stateRoot = mkdtempSync(path.join(tmpdir(), "firebreak-registry-http-community-state-"))
+    const packageRoot = makePackageRoot()
+    const preparedPublication = preparePublication({
+      packageRoot,
+      version: "0.1.0",
+      repositoryUrl: "https://github.com/firebreak/example",
+      commit: "abc123def456",
+      systems: ["x86_64-linux"],
+      hostSystems: ["x86_64-linux"],
+    })
+
+    const app = createRegistryApp({
+      host: "127.0.0.1",
+      port: 3100,
+      stateRoot,
+      auth: AUTH_CONFIG,
+      reservedNamespaces: RESERVED_NAMESPACES,
+    })
+
+    const authorizedResponse = await app.handle(new Request("http://firebreak.local/v1/publications", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${AUTH_TOKEN}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        preparedPublication,
+      }),
+    }))
+    expect(authorizedResponse.status).toBe(200)
+    expect(await authorizedResponse.json()).toEqual({
+      stored: "publication",
+      package: "community/example",
+      version: "0.1.0",
+      submittedBy: "subject/firebreak-maintainer",
+    })
+
+    const outsiderResponse = await app.handle(new Request("http://firebreak.local/v1/publications", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${OUTSIDER_TOKEN}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        preparedPublication,
+      }),
+    }))
+    expect(outsiderResponse.status).toBe(403)
+    expect(await outsiderResponse.text()).toContain("is not allowed to publish")
   })
 })

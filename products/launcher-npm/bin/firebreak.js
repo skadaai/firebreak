@@ -22,7 +22,7 @@ const LIBEXEC_FILES = [
   "firebreak-project-config.sh"
 ]
 const HELP_COMMANDS = new Set(["", "help", "-h", "--help"])
-const LOCAL_ONLY_COMMANDS = new Set(["", "help", "-h", "--help", "init", "doctor", "vms", "search", "inspect", "versions"])
+const LOCAL_ONLY_COMMANDS = new Set(["", "help", "-h", "--help", "init", "doctor", "vms", "search", "inspect", "versions", "whoami"])
 const ORA_SPINNER_NAME = "dots"
 const BUILD_SILENCE_WARNING_MS = 30000
 const BUILD_HEARTBEAT_POLL_MS = 10000
@@ -241,6 +241,28 @@ const normalizeRegistryUrl = (rawUrl) => {
   }
 }
 
+const resolveHostedAuthToken = (commandName, required = false) => {
+  const token = process.env.FIREBREAK_AUTH_TOKEN || ""
+  if (required && !token) {
+    fail(`firebreak ${commandName} requires FIREBREAK_AUTH_TOKEN when using FIREBREAK_REGISTRY_URL`)
+  }
+
+  return token
+}
+
+const buildRegistryRequestHeaders = ({ commandName, requireAuth, contentType }) => {
+  const headers = {}
+  const token = resolveHostedAuthToken(commandName, requireAuth)
+  if (token) {
+    headers.authorization = `Bearer ${token}`
+  }
+  if (contentType) {
+    headers["content-type"] = contentType
+  }
+
+  return headers
+}
+
 const resolveRegistryReadAccess = (commandName) => {
   const registryUrl = normalizeRegistryUrl(process.env.FIREBREAK_REGISTRY_URL || "")
   const registryStateRoot = process.env.FIREBREAK_REGISTRY_STATE_ROOT || ""
@@ -304,12 +326,15 @@ const fetchRegistryJson = async ({ url, init, failureMessage }) => {
   }
 }
 
-const postRegistryJson = async ({ url, body, failureMessage }) => (
+const postRegistryJson = async ({ url, body, headers, failureMessage }) => (
   fetchRegistryJson({
     url,
     init: {
       method: "POST",
-      headers: typeof body === "string" ? { "content-type": "application/json" } : undefined,
+      headers: {
+        ...(typeof body === "string" ? { "content-type": "application/json" } : {}),
+        ...(headers || {}),
+      },
       body,
     },
     failureMessage,
@@ -317,9 +342,8 @@ const postRegistryJson = async ({ url, body, failureMessage }) => (
 )
 
 const runRegistryRead = async ({ localRoot, access, requestedReference, commandName, commandArgs }) => {
-  const monorepoRoot = resolveMonorepoRoot(localRoot)
-
   if (access.kind === "state-root") {
+    const monorepoRoot = resolveMonorepoRoot(localRoot)
     if (!pathExists(access.registryStateRoot)) {
       fail(`FIREBREAK_REGISTRY_STATE_ROOT does not exist: ${access.registryStateRoot}`)
     }
@@ -340,6 +364,12 @@ const runRegistryRead = async ({ localRoot, access, requestedReference, commandN
     }
     return fetchRegistryJson({
       url: endpoint,
+      init: {
+        headers: buildRegistryRequestHeaders({
+          commandName,
+          requireAuth: false,
+        }),
+      },
       failureMessage: "registry catalog query failed",
     })
   }
@@ -352,6 +382,12 @@ const runRegistryRead = async ({ localRoot, access, requestedReference, commandN
 
     return fetchRegistryJson({
       url: new URL(`/v1/packages/${encodeURIComponent(parsedReference.package.split("/")[0])}/${encodeURIComponent(parsedReference.package.split("/")[1])}/versions`, access.registryUrl),
+      init: {
+        headers: buildRegistryRequestHeaders({
+          commandName,
+          requireAuth: false,
+        }),
+      },
       failureMessage: "registry versions query failed",
     })
   }
@@ -370,7 +406,26 @@ const runRegistryRead = async ({ localRoot, access, requestedReference, commandN
 
     return fetchRegistryJson({
       url: endpoint,
+      init: {
+        headers: buildRegistryRequestHeaders({
+          commandName,
+          requireAuth: false,
+        }),
+      },
       failureMessage: "registry inspect query failed",
+    })
+  }
+
+  if (commandName === "whoami") {
+    return fetchRegistryJson({
+      url: new URL("/v1/whoami", access.registryUrl),
+      init: {
+        headers: buildRegistryRequestHeaders({
+          commandName,
+          requireAuth: true,
+        }),
+      },
+      failureMessage: "registry whoami query failed",
     })
   }
 
@@ -814,9 +869,10 @@ const runPublicPublish = async () => {
         url: new URL("/v1/publications", registryAccess.registryUrl),
         body: JSON.stringify({
           preparedPublication,
-          author: LOCAL_PUBLISH_AUTHOR,
-          authorKeyId: LOCAL_PUBLISH_KEY_ID,
-          authorSignature: LOCAL_PUBLISH_SIGNATURE,
+        }),
+        headers: buildRegistryRequestHeaders({
+          commandName: "publish",
+          requireAuth: true,
         }),
         failureMessage: "publication submission failed",
       }),
@@ -897,6 +953,10 @@ const runPublicPublish = async () => {
         return postRegistryJson({
           url: new URL("/v1/releases/local", registryAccess.registryUrl),
           body: form,
+          headers: buildRegistryRequestHeaders({
+            commandName: "publish",
+            requireAuth: true,
+          }),
           failureMessage: "release publication failed",
         })
       },
@@ -942,6 +1002,20 @@ const parseJsonOutputFlag = (argv, commandName) => {
     reference,
     jsonOutput,
   }
+}
+
+const parseStandaloneJsonFlag = (argv, commandName) => {
+  let jsonOutput = false
+  for (const token of argv) {
+    if (token === "--json") {
+      jsonOutput = true
+      continue
+    }
+
+    fail(`unsupported firebreak ${commandName} flag: ${token}`)
+  }
+
+  return { jsonOutput }
 }
 
 const runRegistryReadCommand = async ({ commandName, requestedReference, commandArgs, jsonOutput, renderText }) => {
@@ -1005,6 +1079,35 @@ const runInspectCommand = async () => {
       ].filter(Boolean).join("\n") + "\n"
     },
   })
+}
+
+const runWhoamiCommand = async () => {
+  const { jsonOutput } = parseStandaloneJsonFlag(args.slice(1), "whoami")
+  const access = resolveRegistryReadAccess("whoami")
+  if (access.kind !== "url") {
+    fail("firebreak whoami requires FIREBREAK_REGISTRY_URL")
+  }
+
+  const payload = await runRegistryRead({
+    localRoot: resolveLocalRoot(),
+    access,
+    requestedReference: null,
+    commandName: "whoami",
+    commandArgs: [],
+  })
+
+  if (jsonOutput) {
+    process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`)
+    return
+  }
+
+  process.stdout.write([
+    `subject: ${payload.subject?.subjectId || "unknown"}`,
+    `display: ${payload.subject?.displayName || "unknown"}`,
+    `type: ${payload.subject?.subjectType || "unknown"}`,
+    `organizations: ${(payload.subject?.organizationIds || []).join(", ") || "none"}`,
+    `publish namespaces: ${(payload.publishNamespaces || []).join(", ") || "none"}`,
+  ].join("\n") + "\n")
 }
 
 const runCommandRequiresNix = () => {
@@ -1360,6 +1463,14 @@ if (topLevelCommand === "inspect") {
     process.exit(0)
   }).catch((error) => {
     fail(`unexpected inspect error: ${error.message}`)
+  })
+  return
+}
+if (topLevelCommand === "whoami") {
+  runWhoamiCommand().then(() => {
+    process.exit(0)
+  }).catch((error) => {
+    fail(`unexpected whoami error: ${error.message}`)
   })
   return
 }

@@ -112,6 +112,16 @@ describe("parseRegistryCommand", () => {
     })
   })
 
+  test("parses record-namespace commands", () => {
+    expect(parseRegistryCommand([
+      "record-namespace",
+      "/tmp/openai-namespace.json",
+    ])).toEqual({
+      kind: "record-namespace",
+      recordPath: "/tmp/openai-namespace.json",
+    })
+  })
+
   test("parses versions commands", () => {
     expect(parseRegistryCommand([
       "versions",
@@ -302,6 +312,41 @@ describe("runRegistryCli", () => {
       status: "published",
       targetSystem: "x86_64-linux",
       sourceBundleDigest: expect.stringMatching(/^sha256:[a-f0-9]{64}$/),
+    })
+  })
+
+  test("records namespace ownership metadata", async () => {
+    const stateRoot = mkdtempSync(path.join(tmpdir(), "firebreak-registry-cli-namespace-state-root-"))
+    const namespacePath = path.join(stateRoot, "namespace.json")
+    writeFileSync(namespacePath, `${JSON.stringify({
+      namespace: "openai",
+      owner: {
+        kind: "subject",
+        externalId: "subject/openai-maintainer",
+      },
+      reserved: false,
+    }, null, 2)}\n`)
+
+    const stdout: string[] = []
+
+    expect(await runRegistryCli([
+      "record-namespace",
+      namespacePath,
+    ], {
+      stdout: (line) => stdout.push(line),
+      stderr: () => {},
+    }, {
+      FIREBREAK_REGISTRY_STATE_ROOT: stateRoot,
+    })).toBe(0)
+
+    expect(JSON.parse(stdout[0]!)).toEqual({
+      stored: "namespace",
+      namespace: "openai",
+      owner: {
+        kind: "subject",
+        externalId: "subject/openai-maintainer",
+      },
+      reserved: false,
     })
   })
 

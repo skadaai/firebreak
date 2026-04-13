@@ -1,6 +1,8 @@
 import { Elysia, t } from "elysia"
 
 import type { RegistryConfig } from "../config"
+import { createRegistryAuthProvider, requireAuthenticatedSubject } from "../auth"
+import { findPublishableNamespaces, requireNamespacePublishAuthorization } from "../authorization"
 import { publishUploadedLocalRelease, validateLocalBuildResult } from "../release-publication"
 import { registryServiceInfo } from "../service-info"
 import {
@@ -17,10 +19,13 @@ const buildHealthPayload = (config: RegistryConfig) => ({
   cacheBackend: registryServiceInfo.cacheBackend,
   metadataBackend: registryServiceInfo.metadataBackend,
   stateRoot: config.stateRoot,
+  authMode: config.auth.mode,
 })
 
 const withStore = <T>(config: RegistryConfig, fn: (store: ReturnType<typeof openRegistryStateStore>) => T): T => {
-  const store = openRegistryStateStore(config.stateRoot)
+  const store = openRegistryStateStore(config.stateRoot, {
+    reservedNamespaces: config.reservedNamespaces,
+  })
   try {
     return fn(store)
   } finally {
@@ -52,8 +57,14 @@ const requirePackageVersion = ({
   return `${scope}/${name}@${version}`
 }
 
-export const createRegistryApp = (config: RegistryConfig) =>
-  new Elysia({ name: "firebreak-registry" })
+const unauthorized = (message: string) => new Response(message, { status: 401 })
+const forbidden = (message: string) => new Response(message, { status: 403 })
+const badRequest = (message: string) => new Response(message, { status: 400 })
+
+export const createRegistryApp = (config: RegistryConfig) => {
+  const authProvider = createRegistryAuthProvider(config.auth)
+
+  return new Elysia({ name: "firebreak-registry" })
     .get("/health", () => buildHealthPayload(config))
     .group("/v1", (app) =>
       app
@@ -62,7 +73,28 @@ export const createRegistryApp = (config: RegistryConfig) =>
           ...registryServiceInfo,
           host: config.host,
           port: config.port,
+          authMode: config.auth.mode,
         }))
+        .get("/whoami", ({ request }) => {
+          if (authProvider.mode === "none") {
+            return badRequest("registry auth is not configured")
+          }
+
+          let subject
+          try {
+            subject = requireAuthenticatedSubject(authProvider, request)
+          } catch (error) {
+            return unauthorized(error instanceof Error ? error.message : "registry authentication required")
+          }
+
+          return withStore(config, (store) => ({
+            subject,
+            publishNamespaces: findPublishableNamespaces({
+              subject,
+              namespaceRecords: store.listNamespaceRecords(),
+            }),
+          }))
+        })
         .get("/catalog/releases", ({ query, request }) => {
           const entries = withStore(config, (store) => store.listCatalogReleases(query.reference ?? null))
           const baseUrl = new URL(request.url).origin
@@ -134,57 +166,116 @@ export const createRegistryApp = (config: RegistryConfig) =>
           })
         })
         .post("/publications", async ({ request }) => {
+          if (authProvider.mode === "none") {
+            return badRequest("registry auth is not configured")
+          }
+
+          let subject
+          try {
+            subject = requireAuthenticatedSubject(authProvider, request)
+          } catch (error) {
+            return unauthorized(error instanceof Error ? error.message : "registry authentication required")
+          }
+
           const body = await request.json() as {
             preparedPublication: unknown
-            author: string
-            authorKeyId: string
-            authorSignature: string
             submittedAt?: string | null
           }
 
-          const persistedPublication = withStore(config, (store) => {
-            const result = submitPreparedPublication(
-              body.preparedPublication as never,
-              body.author,
-              body.authorKeyId,
-              body.authorSignature,
-              body.submittedAt ?? new Date().toISOString(),
-            )
-            store.persistPreparedPublication(result)
-            return result
-          })
+          try {
+            const persistedPublication = withStore(config, (store) => {
+              const result = submitPreparedPublication(
+                body.preparedPublication as never,
+                subject.subjectId,
+                null,
+                null,
+                body.submittedAt ?? new Date().toISOString(),
+              )
+              const packageName = requireNonEmptyString(
+                result.packageVersionRecord.package,
+                "prepared publication package",
+              )
+              requireNamespacePublishAuthorization({
+                subject,
+                packageName,
+                namespaceRecord: store.getNamespaceRecord(packageName.split("/")[0] || ""),
+              })
+              store.persistPreparedPublication(result)
+              return result
+            })
 
-          return {
-            stored: "publication" as const,
-            package: persistedPublication.packageVersionRecord.package,
-            version: persistedPublication.packageVersionRecord.version,
+            return {
+              stored: "publication" as const,
+              package: requireNonEmptyString(
+                persistedPublication.packageVersionRecord.package,
+                "persisted publication package",
+              ),
+              version: requireNonEmptyString(
+                persistedPublication.packageVersionRecord.version,
+                "persisted publication version",
+              ),
+              submittedBy: subject.subjectId,
+            }
+          } catch (error) {
+            const message = error instanceof Error ? error.message : "publication submission failed"
+            if (message.includes("is not allowed to publish") || message.includes("unknown namespace")) {
+              return forbidden(message)
+            }
+
+            return badRequest(message)
           }
         })
         .post("/releases/local", async ({ request }) => {
+          if (authProvider.mode === "none") {
+            return badRequest("registry auth is not configured")
+          }
+
+          let subject
+          try {
+            subject = requireAuthenticatedSubject(authProvider, request)
+          } catch (error) {
+            return unauthorized(error instanceof Error ? error.message : "registry authentication required")
+          }
+
           const formData = await request.formData()
           const preparedPublicationField = formData.get("preparedPublication")
           const buildResultField = formData.get("buildResult")
           const sourceBundle = formData.get("sourceBundle")
 
           if (typeof preparedPublicationField !== "string") {
-            throw new Error("preparedPublication must be a JSON string form field")
+            return badRequest("preparedPublication must be a JSON string form field")
           }
           if (typeof buildResultField !== "string") {
-            throw new Error("buildResult must be a JSON string form field")
+            return badRequest("buildResult must be a JSON string form field")
           }
           if (!(sourceBundle instanceof File)) {
-            throw new Error("sourceBundle must be an uploaded file")
+            return badRequest("sourceBundle must be an uploaded file")
           }
 
-          const preparedPublication = JSON.parse(preparedPublicationField)
-          const buildResult = validateLocalBuildResult(JSON.parse(buildResultField))
-          const result = await publishUploadedLocalRelease({
-            stateRoot: config.stateRoot,
-            preparedPublication,
-            buildResult,
-            sourceBundle,
-          })
+          try {
+            const preparedPublication = JSON.parse(preparedPublicationField)
+            requireNamespacePublishAuthorization({
+              subject,
+              packageName: preparedPublication.packageVersionRecord.package,
+              namespaceRecord: withStore(config, (store) => store.getNamespaceRecord(preparedPublication.packageVersionRecord.package.split("/")[0]!)),
+            })
+            const buildResult = validateLocalBuildResult(JSON.parse(buildResultField))
+            const result = await publishUploadedLocalRelease({
+              stateRoot: config.stateRoot,
+              preparedPublication,
+              buildResult,
+              sourceBundle,
+            })
 
-          return result
+            return result
+          } catch (error) {
+            const message = error instanceof Error ? error.message : "release publication failed"
+            if (message.includes("is not allowed to publish") || message.includes("unknown namespace")) {
+              return forbidden(message)
+            }
+
+            return badRequest(message)
+          }
         }),
     )
+}

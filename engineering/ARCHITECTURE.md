@@ -16,6 +16,7 @@ Firebreak is now organized as a multi-product monorepo.
 - [`products/registry/`](../products/registry): Firebreak registry product
   - namespace ownership records
   - public package publication intake
+  - hosted auth boundary and namespace publication authorization
   - source-closure capture and provenance records
   - source-bundle publication for released package versions
   - registry state inspection and listing

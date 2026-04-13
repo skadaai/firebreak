@@ -17,6 +17,7 @@ import {
 } from "../../../platform/contracts/lib/publication-records.js"
 import type { PublicationPreparation } from "./publication-preparation"
 import { buildSourceBundleFileFlakeRef } from "./source-bundle"
+import { validateNamespaceRecord, type NamespaceRecord } from "./namespace-records"
 
 export const resolveRegistryDatabasePath = (stateRoot: string): string => (
   path.join(path.resolve(stateRoot), "registry.sqlite")
@@ -63,6 +64,10 @@ type ReleaseListRow = {
 }
 
 type RecordListRow = {
+  record_json: string
+}
+
+type NamespaceRecordRow = {
   record_json: string
 }
 
@@ -130,11 +135,23 @@ const createSchema = (db: Database) => {
       PRIMARY KEY (package_name, version)
     );
 
+    CREATE TABLE IF NOT EXISTS namespace_records (
+      namespace TEXT NOT NULL,
+      owner_kind TEXT NOT NULL,
+      owner_external_id TEXT NOT NULL,
+      reserved INTEGER NOT NULL,
+      record_json TEXT NOT NULL,
+      PRIMARY KEY (namespace)
+    );
+
     CREATE INDEX IF NOT EXISTS idx_package_versions_package_name
       ON package_versions (package_name);
 
     CREATE INDEX IF NOT EXISTS idx_release_records_package_name_status_channel
       ON release_records (package_name, status, channel);
+
+    CREATE INDEX IF NOT EXISTS idx_namespace_records_owner_external_id
+      ON namespace_records (owner_external_id);
   `)
 }
 
@@ -227,6 +244,13 @@ const compareSemver = (leftValue: string, rightValue: string) => {
 
 const sortVersionsDescending = (versions: string[]) => [...versions].sort(compareSemver).reverse()
 
+const namespaceRecordMatches = (left: NamespaceRecord, right: NamespaceRecord) => (
+  left.namespace === right.namespace
+  && left.owner.kind === right.owner.kind
+  && left.owner.externalId === right.owner.externalId
+  && left.reserved === right.reserved
+)
+
 const buildResolvedLaunch = ({
   stateRoot,
   packageName,
@@ -258,8 +282,8 @@ export const readPreparedPublicationFile = (filePath: string): PublicationPrepar
 export const submitPreparedPublication = (
   preparedPublication: PublicationPreparation,
   author: string,
-  authorKeyId: string,
-  authorSignature: string,
+  authorKeyId: string | null,
+  authorSignature: string | null,
   submittedAt: string,
 ): SubmittedPublication => {
   const packageVersionRecord = validatePackageVersionRecord(preparedPublication.packageVersionRecord)
@@ -275,10 +299,12 @@ export const submitPreparedPublication = (
     systems: preparedPublication.publicationCandidate.systems,
     hostSystems: preparedPublication.publicationCandidate.hostSystems,
     requiredCapabilities: preparedPublication.publicationCandidate.requiredCapabilities,
-    authorSignature: {
-      keyId: authorKeyId,
-      signature: authorSignature,
-    },
+    authorSignature: authorKeyId && authorSignature
+      ? {
+          keyId: authorKeyId,
+          signature: authorSignature,
+        }
+      : null,
   })
 
   return {
@@ -288,7 +314,12 @@ export const submitPreparedPublication = (
   }
 }
 
-export const openRegistryStateStore = (stateRoot: string) => {
+export const openRegistryStateStore = (
+  stateRoot: string,
+  options: {
+    reservedNamespaces?: NamespaceRecord[]
+  } = {},
+) => {
   mkdirSync(path.resolve(stateRoot), { recursive: true })
   const db = new Database(resolveRegistryDatabasePath(stateRoot), {
     create: true,
@@ -390,6 +421,21 @@ export const openRegistryStateStore = (stateRoot: string) => {
       record_json = excluded.record_json
   `)
 
+  const upsertNamespaceRecordStatement = db.prepare(`
+    INSERT INTO namespace_records (
+      namespace,
+      owner_kind,
+      owner_external_id,
+      reserved,
+      record_json
+    ) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(namespace) DO UPDATE SET
+      owner_kind = excluded.owner_kind,
+      owner_external_id = excluded.owner_external_id,
+      reserved = excluded.reserved,
+      record_json = excluded.record_json
+  `)
+
   const persistPublicationTransaction = db.transaction((submittedPublication: SubmittedPublication) => {
     const packageVersionPackageName = requirePackageName(
       submittedPublication.packageVersionRecord.package,
@@ -470,6 +516,12 @@ export const openRegistryStateStore = (stateRoot: string) => {
     WHERE package_name = ? AND version = ?
   `)
 
+  const getNamespaceRecordStatement = db.query<NamespaceRecordRow, [string]>(`
+    SELECT record_json
+    FROM namespace_records
+    WHERE namespace = ?
+  `)
+
   const listPublishedStableReleaseRecordsStatement = db.query<ReleaseListRow, []>(`
     SELECT package_name, version, record_json
     FROM release_records
@@ -488,12 +540,41 @@ export const openRegistryStateStore = (stateRoot: string) => {
     WHERE package_name = ? AND version = ?
   `)
 
+  const listNamespaceRecordsStatement = db.query<RecordListRow, []>(`
+    SELECT record_json
+    FROM namespace_records
+    ORDER BY namespace ASC
+  `)
+
   const requirePackageName = (value: string | undefined, label: string): string => {
     if (!value) {
       throw new Error(`${label} package name is missing`)
     }
 
     return value
+  }
+
+  const initializeReservedNamespace = (record: NamespaceRecord) => {
+    const current = getNamespaceRecordStatement.get(record.namespace)
+    if (!current) {
+      upsertNamespaceRecordStatement.run(
+        record.namespace,
+        record.owner.kind,
+        record.owner.externalId,
+        record.reserved ? 1 : 0,
+        serializeRecord(record),
+      )
+      return
+    }
+
+    const currentRecord = validateNamespaceRecord(JSON.parse(current.record_json))
+    if (!namespaceRecordMatches(currentRecord, record)) {
+      throw new Error(`reserved namespace configuration does not match stored namespace: ${record.namespace}`)
+    }
+  }
+
+  for (const reservedNamespace of options.reservedNamespaces ?? []) {
+    initializeReservedNamespace(reservedNamespace)
   }
 
   return {
@@ -518,6 +599,36 @@ export const openRegistryStateStore = (stateRoot: string) => {
     getPublicationRecord(packageName: string, version: string) {
       const row = getPublicationRecordStatement.get(packageName, version)
       return row ? validatePublicationRecord(JSON.parse(row.record_json)) : null
+    },
+
+    upsertNamespaceRecord(record: unknown) {
+      const normalizedRecord = validateNamespaceRecord(record)
+      const current = getNamespaceRecordStatement.get(normalizedRecord.namespace)
+      if (current) {
+        const currentRecord = validateNamespaceRecord(JSON.parse(current.record_json))
+        if (currentRecord.reserved && !namespaceRecordMatches(currentRecord, normalizedRecord)) {
+          throw new Error(`reserved namespace cannot be changed: ${normalizedRecord.namespace}`)
+        }
+      }
+
+      upsertNamespaceRecordStatement.run(
+        normalizedRecord.namespace,
+        normalizedRecord.owner.kind,
+        normalizedRecord.owner.externalId,
+        normalizedRecord.reserved ? 1 : 0,
+        serializeRecord(normalizedRecord),
+      )
+      return normalizedRecord
+    },
+
+    getNamespaceRecord(namespace: string) {
+      const row = getNamespaceRecordStatement.get(namespace)
+      return row ? validateNamespaceRecord(JSON.parse(row.record_json)) : null
+    },
+
+    listNamespaceRecords() {
+      return listNamespaceRecordsStatement.all()
+        .map((row) => validateNamespaceRecord(JSON.parse(row.record_json)))
     },
 
     listPackageVersions(packageName: string) {

@@ -5,9 +5,10 @@ import { Elysia, t } from "elysia"
 import type { RegistryConfig } from "../config"
 import {
   createRegistryAuthProvider,
+  type RegistryAuthProvider,
+  RegistryAuthenticationError,
   requireAuthenticatedSubject,
   requireSubjectRole,
-  subjectHasRole,
 } from "../auth"
 import { findPublishableNamespaces, requireNamespacePublishAuthorization } from "../authorization"
 import { publishUploadedLocalRelease, validateLocalBuildResult } from "../release-publication"
@@ -72,11 +73,24 @@ const unauthorized = (message: string) => new Response(message, { status: 401 })
 const forbidden = (message: string) => new Response(message, { status: 403 })
 const badRequest = (message: string) => new Response(message, { status: 400 })
 const notFound = (message: string) => new Response(message, { status: 404 })
+const serviceUnavailable = (message: string) => new Response(message, { status: 503 })
 
-const requireBuilderSubject = (
-  authProvider: ReturnType<typeof createRegistryAuthProvider>,
+const authenticationFailureResponse = (error: unknown, fallbackMessage: string): Response => {
+  if (error instanceof RegistryAuthenticationError) {
+    if (error.statusCode === 503) {
+      return serviceUnavailable(error.message)
+    }
+
+    return unauthorized(error.message)
+  }
+
+  return unauthorized(fallbackMessage)
+}
+
+const requireBuilderSubject = async (
+  authProvider: RegistryAuthProvider,
   request: Request,
-) => requireSubjectRole(requireAuthenticatedSubject(authProvider, request), "builder")
+) => requireSubjectRole(await requireAuthenticatedSubject(authProvider, request), "builder")
 
 export const createRegistryApp = (config: RegistryConfig) => {
   const authProvider = createRegistryAuthProvider(config.auth)
@@ -92,16 +106,16 @@ export const createRegistryApp = (config: RegistryConfig) => {
           port: config.port,
           authMode: config.auth.mode,
         }))
-        .get("/whoami", ({ request }) => {
+        .get("/whoami", async ({ request }) => {
           if (authProvider.mode === "none") {
             return badRequest("registry auth is not configured")
           }
 
           let subject
           try {
-            subject = requireAuthenticatedSubject(authProvider, request)
+            subject = await requireAuthenticatedSubject(authProvider, request)
           } catch (error) {
-            return unauthorized(error instanceof Error ? error.message : "registry authentication required")
+            return authenticationFailureResponse(error, "registry authentication required")
           }
 
           return withStore(config, (store) => ({
@@ -189,9 +203,9 @@ export const createRegistryApp = (config: RegistryConfig) => {
 
           let subject
           try {
-            subject = requireAuthenticatedSubject(authProvider, request)
+            subject = await requireAuthenticatedSubject(authProvider, request)
           } catch (error) {
-            return unauthorized(error instanceof Error ? error.message : "registry authentication required")
+            return authenticationFailureResponse(error, "registry authentication required")
           }
 
           const body = await request.json() as {
@@ -249,9 +263,9 @@ export const createRegistryApp = (config: RegistryConfig) => {
 
           let subject
           try {
-            subject = requireAuthenticatedSubject(authProvider, request)
+            subject = await requireAuthenticatedSubject(authProvider, request)
           } catch (error) {
-            return unauthorized(error instanceof Error ? error.message : "registry authentication required")
+            return authenticationFailureResponse(error, "registry authentication required")
           }
 
           const formData = await request.formData()
@@ -300,16 +314,16 @@ export const createRegistryApp = (config: RegistryConfig) => {
             return badRequest(message)
           }
         })
-        .get("/build-submissions/:submissionId", ({ params, request }) => {
+        .get("/build-submissions/:submissionId", async ({ params, request }) => {
           if (authProvider.mode === "none") {
             return badRequest("registry auth is not configured")
           }
 
           let subject
           try {
-            subject = requireAuthenticatedSubject(authProvider, request)
+            subject = await requireAuthenticatedSubject(authProvider, request)
           } catch (error) {
-            return unauthorized(error instanceof Error ? error.message : "registry authentication required")
+            return authenticationFailureResponse(error, "registry authentication required")
           }
 
           const submission = withStore(config, (store) => store.getBuildSubmission(params.submissionId))
@@ -317,7 +331,7 @@ export const createRegistryApp = (config: RegistryConfig) => {
             return notFound(`unknown build submission: ${params.submissionId}`)
           }
 
-          if (!subjectHasRole(subject, "builder")) {
+          if (!subject.roles.includes("builder")) {
             try {
               requireNamespacePublishAuthorization({
                 subject,
@@ -331,13 +345,13 @@ export const createRegistryApp = (config: RegistryConfig) => {
 
           return submission
         })
-        .post("/build-submissions/claim-next", ({ request }) => {
+        .post("/build-submissions/claim-next", async ({ request }) => {
           if (authProvider.mode === "none") {
             return badRequest("registry auth is not configured")
           }
 
           try {
-            const subject = requireBuilderSubject(authProvider, request)
+            const subject = await requireBuilderSubject(authProvider, request)
             const claimed = withStore(config, (store) => store.claimNextBuildSubmission(subject.subjectId))
             if (!claimed) {
               return new Response(null, { status: 204 })
@@ -352,28 +366,26 @@ export const createRegistryApp = (config: RegistryConfig) => {
               ).toString(),
             }
           } catch (error) {
-            const message = error instanceof Error ? error.message : "builder authentication required"
-            if (message.includes("missing required role")) {
-              return forbidden(message)
+            if (error instanceof Error && error.message.includes("missing required role")) {
+              return forbidden(error.message)
             }
 
-            return unauthorized(message)
+            return authenticationFailureResponse(error, "builder authentication required")
           }
         })
-        .get("/build-submissions/:submissionId/source-bundle.tar.gz", ({ params, request }) => {
+        .get("/build-submissions/:submissionId/source-bundle.tar.gz", async ({ params, request }) => {
           if (authProvider.mode === "none") {
             return badRequest("registry auth is not configured")
           }
 
           try {
-            requireBuilderSubject(authProvider, request)
+            await requireBuilderSubject(authProvider, request)
           } catch (error) {
-            const message = error instanceof Error ? error.message : "builder authentication required"
-            if (message.includes("missing required role")) {
-              return forbidden(message)
+            if (error instanceof Error && error.message.includes("missing required role")) {
+              return forbidden(error.message)
             }
 
-            return unauthorized(message)
+            return authenticationFailureResponse(error, "builder authentication required")
           }
 
           const materials = withStore(config, (store) => store.getBuildSubmissionMaterials(params.submissionId))
@@ -393,14 +405,13 @@ export const createRegistryApp = (config: RegistryConfig) => {
           }
 
           try {
-            requireBuilderSubject(authProvider, request)
+            await requireBuilderSubject(authProvider, request)
           } catch (error) {
-            const message = error instanceof Error ? error.message : "builder authentication required"
-            if (message.includes("missing required role")) {
-              return forbidden(message)
+            if (error instanceof Error && error.message.includes("missing required role")) {
+              return forbidden(error.message)
             }
 
-            return unauthorized(message)
+            return authenticationFailureResponse(error, "builder authentication required")
           }
 
           try {

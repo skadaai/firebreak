@@ -1,4 +1,7 @@
 import type { NamespaceRecord } from "./namespace-records"
+import { RegistryAuthenticationError } from "./auth-errors"
+import { createZitadelAuthProvider, type ZitadelAuthProviderOptions } from "./zitadel-auth"
+export { RegistryAuthenticationError } from "./auth-errors"
 
 export type AuthenticatedSubject = {
   subjectId: string
@@ -19,10 +22,17 @@ export type RegistryAuthConfig =
         subject: AuthenticatedSubject
       }>
     }
+  | {
+      mode: "zitadel"
+      issuer: string
+      projectId: string
+      introspectionClientId: string
+      introspectionClientSecret: string
+    }
 
 export type RegistryAuthProvider = {
   mode: RegistryAuthConfig["mode"]
-  authenticateRequest: (request: Request) => AuthenticatedSubject | null
+  authenticateRequest: (request: Request) => Promise<AuthenticatedSubject | null>
 }
 
 const parseBearerToken = (request: Request): string | null => {
@@ -35,19 +45,26 @@ const parseBearerToken = (request: Request): string | null => {
   return match?.groups?.token ?? null
 }
 
-export const createRegistryAuthProvider = (config: RegistryAuthConfig): RegistryAuthProvider => {
+export const createRegistryAuthProvider = (
+  config: RegistryAuthConfig,
+  options?: ZitadelAuthProviderOptions,
+): RegistryAuthProvider => {
   if (config.mode === "none") {
     return {
       mode: "none",
-      authenticateRequest: () => null,
+      authenticateRequest: async () => null,
     }
+  }
+
+  if (config.mode === "zitadel") {
+    return createZitadelAuthProvider(config, options)
   }
 
   const subjectsByToken = new Map(config.tokens.map((entry) => [entry.token, entry.subject]))
 
   return {
     mode: config.mode,
-    authenticateRequest: (request) => {
+    authenticateRequest: async (request) => {
       const token = parseBearerToken(request)
       if (!token) {
         return null
@@ -58,10 +75,13 @@ export const createRegistryAuthProvider = (config: RegistryAuthConfig): Registry
   }
 }
 
-export const requireAuthenticatedSubject = (provider: RegistryAuthProvider, request: Request): AuthenticatedSubject => {
-  const subject = provider.authenticateRequest(request)
+export const requireAuthenticatedSubject = async (
+  provider: RegistryAuthProvider,
+  request: Request,
+): Promise<AuthenticatedSubject> => {
+  const subject = await provider.authenticateRequest(request)
   if (!subject) {
-    throw new Error("registry authentication required")
+    throw new RegistryAuthenticationError("registry authentication required")
   }
 
   return subject

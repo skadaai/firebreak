@@ -35,7 +35,7 @@ The intended hosted control plane is:
 Required links:
 
 - `registry -> Zitadel`
-  The registry must validate Zitadel-issued user tokens through OIDC discovery and JWKS.
+  The registry must validate Zitadel-issued bearer tokens through the Zitadel introspection endpoint.
 - `registry -> Neon`
   The registry stores package, publication, release, and namespace metadata in Postgres.
 - `registry -> Infisical`
@@ -233,9 +233,9 @@ Zitadel is the identity provider for human login into Firebreak.
 The initial hosted bootstrap needs Zitadel for:
 
 - user authentication
-- OIDC discovery
-- JWKS-based token validation
+- OAuth2 token introspection
 - a CLI login application
+- one machine client for registry-side token introspection
 
 ### 3.1 Create the Zitadel instance and organization
 
@@ -246,7 +246,7 @@ Manual actions DevOps must take:
 1. Create the Zitadel Cloud instance.
 2. Create the Firebreak organization.
 3. Create a project for Firebreak.
-4. Record the issuer and discovery URLs.
+4. Record the issuer URL.
 
 Expected outputs for engineering:
 
@@ -254,8 +254,6 @@ Expected outputs for engineering:
 - organization ID
 - project ID
 - issuer URL
-- OIDC discovery URL
-- JWKS URL
 
 ### 3.2 Create the Firebreak CLI application
 
@@ -276,24 +274,25 @@ Expected outputs for engineering:
 - device authorization endpoint
 - token endpoint
 
-### 3.3 Decide whether a backend service account is needed now
+### 3.3 Create the registry introspection client now
 
 URL: https://zitadel.com/docs/guides/integrate/zitadel-apis/access-zitadel-apis
 
-Today, the minimum hosted need is token validation.
+Today, the minimum hosted need is opaque-token validation.
 
-That means Firebreak can start without a Zitadel backend service account if the registry only validates user JWTs through OIDC discovery and JWKS.
+That means Firebreak should create one dedicated machine client for registry-side token introspection now.
 
-Optional but recommended now:
+Manual actions DevOps must take:
 
-1. Create one service account reserved for future backend admin use.
-2. Prefer JWT profile or an equivalent machine-auth path over a manually shared long-lived human token.
+1. Create one machine client dedicated to registry token introspection.
+2. Restrict it to the Firebreak project.
+3. Record the client id and client secret in the secret store.
+4. Do not reuse the CLI client for backend introspection.
 
-Expected outputs if created now:
+Expected outputs for engineering:
 
-- service account ID
-- auth method chosen
-- machine credential material or key reference
+- introspection client ID
+- introspection client secret
 
 ## Step 4: Create the Infisical organization, project, and environments
 
@@ -600,12 +599,11 @@ DevOps should return one shared bootstrap record containing:
 
 - Zitadel instance URL
 - issuer URL
-- OIDC discovery URL
-- JWKS URL
 - Firebreak CLI client ID
 - device authorization endpoint
 - token endpoint
-- optional backend service account details, if created
+- registry introspection client ID
+- registry introspection client secret reference
 
 ### Secrets
 

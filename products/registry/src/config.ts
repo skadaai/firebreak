@@ -28,6 +28,13 @@ const RegistryConfigSchema = Schema.Struct({
       mode: Schema.Literal("dev-static-token"),
       tokens: Schema.Array(DevStaticTokenEntrySchema),
     }),
+    Schema.Struct({
+      mode: Schema.Literal("zitadel"),
+      issuer: Schema.String,
+      projectId: Schema.String,
+      introspectionClientId: Schema.String,
+      introspectionClientSecret: Schema.String,
+    }),
   ),
   reservedNamespaces: Schema.Array(Schema.Unknown),
 })
@@ -66,33 +73,61 @@ const loadAuthConfig = (env: Record<string, string | undefined>): RegistryAuthCo
     return { mode: "none" }
   }
 
-  if (rawMode !== "dev-static-token") {
-    throw new Error("FIREBREAK_REGISTRY_AUTH_MODE must be none or dev-static-token")
+  if (rawMode === "dev-static-token") {
+    const rawTokens = parseJson<unknown[]>(
+      env.FIREBREAK_REGISTRY_DEV_TOKENS_JSON,
+      [],
+      "FIREBREAK_REGISTRY_DEV_TOKENS_JSON",
+    )
+    const tokens = Schema.decodeUnknownSync(Schema.Array(DevStaticTokenEntrySchema))(rawTokens)
+    if (tokens.length === 0) {
+      throw new Error("FIREBREAK_REGISTRY_DEV_TOKENS_JSON must define at least one token when auth mode is dev-static-token")
+    }
+
+    return {
+      mode: "dev-static-token",
+      tokens: tokens.map((entry) => ({
+        token: entry.token,
+        subject: {
+          subjectId: entry.subject.subjectId,
+          displayName: entry.subject.displayName,
+          subjectType: entry.subject.subjectType,
+          organizationIds: [...entry.subject.organizationIds],
+          roles: [...entry.subject.roles],
+        },
+      })),
+    }
   }
 
-  const rawTokens = parseJson<unknown[]>(
-    env.FIREBREAK_REGISTRY_DEV_TOKENS_JSON,
-    [],
-    "FIREBREAK_REGISTRY_DEV_TOKENS_JSON",
-  )
-  const tokens = Schema.decodeUnknownSync(Schema.Array(DevStaticTokenEntrySchema))(rawTokens)
-  if (tokens.length === 0) {
-    throw new Error("FIREBREAK_REGISTRY_DEV_TOKENS_JSON must define at least one token when auth mode is dev-static-token")
+  if (rawMode === "zitadel") {
+    const issuer = env.FIREBREAK_ZITADEL_ISSUER?.trim()
+    const projectId = env.FIREBREAK_ZITADEL_PROJECT_ID?.trim()
+    const introspectionClientId = env.FIREBREAK_ZITADEL_INTROSPECTION_CLIENT_ID?.trim()
+    const introspectionClientSecret = env.FIREBREAK_ZITADEL_INTROSPECTION_CLIENT_SECRET?.trim()
+
+    if (!issuer) {
+      throw new Error("FIREBREAK_ZITADEL_ISSUER is required when auth mode is zitadel")
+    }
+    if (!projectId) {
+      throw new Error("FIREBREAK_ZITADEL_PROJECT_ID is required when auth mode is zitadel")
+    }
+    if (!introspectionClientId) {
+      throw new Error("FIREBREAK_ZITADEL_INTROSPECTION_CLIENT_ID is required when auth mode is zitadel")
+    }
+    if (!introspectionClientSecret) {
+      throw new Error("FIREBREAK_ZITADEL_INTROSPECTION_CLIENT_SECRET is required when auth mode is zitadel")
+    }
+
+    return {
+      mode: "zitadel",
+      issuer,
+      projectId,
+      introspectionClientId,
+      introspectionClientSecret,
+    }
   }
 
-  return {
-    mode: "dev-static-token",
-    tokens: tokens.map((entry) => ({
-      token: entry.token,
-      subject: {
-        subjectId: entry.subject.subjectId,
-        displayName: entry.subject.displayName,
-        subjectType: entry.subject.subjectType,
-        organizationIds: [...entry.subject.organizationIds],
-        roles: [...entry.subject.roles],
-      },
-    })),
-  }
+  throw new Error("FIREBREAK_REGISTRY_AUTH_MODE must be none, dev-static-token, or zitadel")
 }
 
 const loadReservedNamespaces = (env: Record<string, string | undefined>) => {

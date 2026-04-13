@@ -70,4 +70,33 @@ describe("loadRegistryConfig", () => {
       reserved: true,
     }])
   })
+
+  test("loads zitadel auth config", () => {
+    const config = loadRegistryConfig({
+      FIREBREAK_REGISTRY_AUTH_MODE: "zitadel",
+      FIREBREAK_ZITADEL_ISSUER: "https://firebreak.zitadel.cloud",
+      FIREBREAK_ZITADEL_PROJECT_ID: "278686723194769025",
+      FIREBREAK_ZITADEL_INTROSPECTION_CLIENT_ID: "registry-api",
+      FIREBREAK_ZITADEL_INTROSPECTION_CLIENT_SECRET: "super-secret",
+    })
+
+    expect(config.auth).toEqual({
+      mode: "zitadel",
+      issuer: "https://firebreak.zitadel.cloud",
+      projectId: "278686723194769025",
+      introspectionClientId: "registry-api",
+      introspectionClientSecret: "super-secret",
+    })
+  })
+
+  test("fails fast when zitadel auth config is incomplete", () => {
+    expect(() =>
+      loadRegistryConfig({
+        FIREBREAK_REGISTRY_AUTH_MODE: "zitadel",
+        FIREBREAK_ZITADEL_PROJECT_ID: "278686723194769025",
+        FIREBREAK_ZITADEL_INTROSPECTION_CLIENT_ID: "registry-api",
+        FIREBREAK_ZITADEL_INTROSPECTION_CLIENT_SECRET: "super-secret",
+      }),
+    ).toThrow("FIREBREAK_ZITADEL_ISSUER is required when auth mode is zitadel")
+  })
 })

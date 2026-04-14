@@ -95,13 +95,9 @@ const maybeRenderInterestingStop = (activity: Activity): string | null => {
 }
 
 const maybeRenderResult = (activity: Activity, event: Extract<NixProgressEvent, { action: "result" }>): string | null => {
-  const fields = event.fields?.filter((field) => typeof field === "number") as number[] | undefined
-  if (!fields || fields.length < 2) {
-    return null
-  }
-
   if (activity.type === NIX_DOWNLOAD_ACTIVITY_TYPE) {
-    const [done, expected] = fields
+    const done = event.fields?.[0]
+    const expected = event.fields?.[1]
     if (typeof done !== "number" || typeof expected !== "number" || expected <= 0) {
       return null
     }
@@ -109,8 +105,11 @@ const maybeRenderResult = (activity: Activity, event: Extract<NixProgressEvent, 
     return `nix: download progress ${done}/${expected} ${renderDownloadTarget(activity.text)}`
   }
 
-  if (activity.type === NIX_BUILD_ACTIVITY_TYPE && fields.length >= 4) {
-    const [done, expected, running, failed] = fields
+  if (activity.type === NIX_BUILD_ACTIVITY_TYPE) {
+    const done = event.fields?.[0]
+    const expected = event.fields?.[1]
+    const running = event.fields?.[2]
+    const failed = event.fields?.[3]
     if (
       typeof done !== "number"
       || typeof expected !== "number"

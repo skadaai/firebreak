@@ -176,12 +176,14 @@ describe("buildPreparedPublication", () => {
   })
 
   test("fails fast when the requested target differs from the current host system", async () => {
+    const fixture = makePreparedPublication()
+
     await expect(
       buildPreparedPublication({
         preparedPublication: {
-          ...makePreparedPublication(),
+          ...fixture,
           publicationCandidate: {
-            ...makePreparedPublication().publicationCandidate,
+            ...fixture.publicationCandidate,
             systems: ["aarch64-linux"],
           },
         },

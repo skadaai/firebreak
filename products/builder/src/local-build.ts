@@ -40,7 +40,18 @@ const sriToHexDigest = (sriHash: string): string => {
     throw new Error("nix path-info narHash must use SRI sha256- format")
   }
 
-  return `sha256:${Buffer.from(sriHash.slice("sha256-".length), "base64").toString("hex")}`
+  let decoded: Buffer
+  try {
+    decoded = Buffer.from(sriHash.slice("sha256-".length), "base64")
+  } catch (error) {
+    throw new Error(`nix path-info narHash is not valid base64: ${error instanceof Error ? error.message : String(error)}`)
+  }
+
+  if (decoded.byteLength !== 32) {
+    throw new Error(`nix path-info narHash must decode to 32 bytes for sha256, received ${decoded.byteLength}`)
+  }
+
+  return `sha256:${decoded.toString("hex")}`
 }
 
 const resolveLocalSystem = (): string => {

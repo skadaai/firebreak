@@ -11,10 +11,33 @@ type WorkerIo = {
 }
 
 const normalizeRegistryUrl = (value: string): string => value.replace(/\/$/u, "")
+const FETCH_TIMEOUT_MS = 30_000
 
 const buildHeaders = (token: string) => ({
   authorization: `Bearer ${token}`,
 })
+
+const fetchWithTimeout = async (
+  input: string | URL | Request,
+  init: RequestInit | undefined,
+  label: string,
+) => {
+  try {
+    return await fetch(input, {
+      ...init,
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "TimeoutError") {
+      throw new Error(`${label} timed out after ${FETCH_TIMEOUT_MS}ms`)
+    }
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw new Error(`${label} timed out after ${FETCH_TIMEOUT_MS}ms`)
+    }
+
+    throw error
+  }
+}
 
 const requireRegistryToken = (env: NodeJS.ProcessEnv): string => {
   const token = env.FIREBREAK_BUILDER_REGISTRY_TOKEN
@@ -52,10 +75,10 @@ const claimNextBuildSubmission = async ({
   preparedPublication: PreparedPublication
   sourceBundleUrl: string
 }> => {
-  const response = await fetch(new URL("/v1/build-submissions/claim-next", registryUrl), {
+  const response = await fetchWithTimeout(new URL("/v1/build-submissions/claim-next", registryUrl), {
     method: "POST",
     headers: buildHeaders(token),
-  })
+  }, "build submission claim")
 
   if (response.status === 204) {
     return null
@@ -88,14 +111,14 @@ const completeBuildSubmission = async ({
   submissionId: string
   body: Record<string, unknown>
 }) => {
-  const response = await fetch(new URL(`/v1/build-submissions/${encodeURIComponent(submissionId)}/complete`, registryUrl), {
+  const response = await fetchWithTimeout(new URL(`/v1/build-submissions/${encodeURIComponent(submissionId)}/complete`, registryUrl), {
     method: "POST",
     headers: {
       ...buildHeaders(token),
       "content-type": "application/json",
     },
     body: JSON.stringify(body),
-  })
+  }, "build submission completion")
 
   const bodyText = await response.text()
   if (!response.ok) {
@@ -112,9 +135,9 @@ const downloadSourceBundle = async ({
   token: string
   sourceBundleUrl: string
 }) => {
-  const response = await fetch(new URL(sourceBundleUrl, registryUrl), {
+  const response = await fetchWithTimeout(new URL(sourceBundleUrl, registryUrl), {
     headers: buildHeaders(token),
-  })
+  }, "source bundle download")
 
   const bytes = await response.arrayBuffer()
   if (!response.ok) {
@@ -189,15 +212,24 @@ export const runBuilderWorker = async ({
       io.stderr(`firebreak-builder: completed build submission ${claimed.submission.submissionId}`)
     } catch (error) {
       const failureReason = error instanceof Error ? error.message : String(error)
-      await completeBuildSubmission({
-        registryUrl: normalizedRegistryUrl,
-        token,
-        submissionId: claimed.submission.submissionId,
-        body: {
-          status: "failed",
-          failureReason,
-        },
-      })
+      try {
+        await completeBuildSubmission({
+          registryUrl: normalizedRegistryUrl,
+          token,
+          submissionId: claimed.submission.submissionId,
+          body: {
+            status: "failed",
+            failureReason,
+          },
+        })
+      } catch (completionError) {
+        const normalizedCompletionError = completionError instanceof Error
+          ? completionError.message
+          : String(completionError)
+        io.stderr(
+          `firebreak-builder: unable to report failed build submission ${claimed.submission.submissionId}: ${normalizedCompletionError}`,
+        )
+      }
       io.stderr(`firebreak-builder: failed build submission ${claimed.submission.submissionId}: ${failureReason}`)
     } finally {
       rmSync(workingRoot, { recursive: true, force: true })

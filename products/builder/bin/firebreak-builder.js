@@ -17,4 +17,12 @@ if (result.error) {
   throw result.error
 }
 
-process.exit(result.status ?? 1)
+if (typeof result.status === "number") {
+  process.exit(result.status)
+}
+
+if (result.signal) {
+  process.kill(process.pid, result.signal)
+}
+
+process.exit(1)

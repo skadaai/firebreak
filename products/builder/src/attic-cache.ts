@@ -15,6 +15,8 @@ type AtticConfig =
       token: string
     }
 
+const ATTIC_COMMAND_TIMEOUT_MS = 30_000
+
 const parseAtticConfig = (env: NodeJS.ProcessEnv): AtticConfig => {
   const serverUrl = env.FIREBREAK_BUILDER_ATTIC_SERVER_URL
   const cache = env.FIREBREAK_BUILDER_ATTIC_CACHE
@@ -51,6 +53,7 @@ const runAttic = ({
   const result = spawnSync("attic", args, {
     encoding: "utf8",
     env,
+    timeout: ATTIC_COMMAND_TIMEOUT_MS,
   })
 
   if (result.error) {
@@ -58,11 +61,18 @@ const runAttic = ({
     if (processError.code === "ENOENT") {
       throw new Error("attic is required when Attic publication is configured")
     }
+    if (processError.code === "ETIMEDOUT") {
+      throw new Error(`${failureLabel}: attic command timed out after ${ATTIC_COMMAND_TIMEOUT_MS}ms`)
+    }
 
     throw processError
   }
 
-  if (result.status !== 0) {
+  if (result.signal) {
+    throw new Error(`${failureLabel}: attic command terminated by ${result.signal}`)
+  }
+
+  if (result.status !== 0 || result.status == null) {
     throw new Error((result.stderr || result.stdout || failureLabel).trim())
   }
 }

@@ -8,8 +8,6 @@ const BuildPlanInputSchema = Schema.Struct({
   hostSystem: Schema.String,
 })
 
-type BuildPlanInput = Schema.Schema.Type<typeof BuildPlanInputSchema>
-
 export type BuildPlan = {
   package: string
   version: string
@@ -20,7 +18,7 @@ export type BuildPlan = {
   metadataSource: "registry-release"
 }
 
-export const createBuildPlan = (rawInput: BuildPlanInput): BuildPlan => {
+export const createBuildPlan = (rawInput: unknown): BuildPlan => {
   const input = Schema.decodeUnknownSync(BuildPlanInputSchema)(rawInput)
   const parsedReference = parsePackageReference(input.releaseReference)
 

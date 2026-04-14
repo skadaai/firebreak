@@ -44,6 +44,17 @@ export const normalizeDigest = (value, label) => {
   return normalizedValue
 }
 
+const semverPattern = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/u
+
+export const normalizeSemverVersion = (value, label) => {
+  const normalizedValue = expectNonEmptyString(value, label)
+  if (!semverPattern.test(normalizedValue)) {
+    throw new Error(`${label} must use semver major.minor.patch with optional prerelease`)
+  }
+
+  return normalizedValue
+}
+
 const normalizeSignatureRecord = (value, label) => {
   expectPlainObject(value, label)
 
@@ -58,7 +69,7 @@ export const validatePackageVersionRecord = (value) => {
 
   return {
     package: parsePackageReference(value.package).package,
-    version: expectNonEmptyString(value.version, "packageVersionRecord.version"),
+    version: normalizeSemverVersion(value.version, "packageVersionRecord.version"),
     description: expectNonEmptyString(value.description, "packageVersionRecord.description"),
     license: expectNonEmptyString(value.license, "packageVersionRecord.license"),
     homepage: expectNonEmptyString(value.homepage, "packageVersionRecord.homepage"),
@@ -72,7 +83,7 @@ export const validateSourceRecord = (value) => {
 
   return {
     package: parsePackageReference(value.package).package,
-    version: expectNonEmptyString(value.version, "sourceRecord.version"),
+    version: normalizeSemverVersion(value.version, "sourceRecord.version"),
     repositoryUrl: expectNonEmptyString(value.repositoryUrl, "sourceRecord.repositoryUrl"),
     commit: expectNonEmptyString(value.commit, "sourceRecord.commit"),
     packageRoot: expectNonEmptyString(value.packageRoot, "sourceRecord.packageRoot"),
@@ -89,7 +100,7 @@ export const validatePublicationRecord = (value) => {
 
   return {
     package: parsePackageReference(value.package).package,
-    version: expectNonEmptyString(value.version, "publicationRecord.version"),
+    version: normalizeSemverVersion(value.version, "publicationRecord.version"),
     author: expectNonEmptyString(value.author, "publicationRecord.author"),
     submittedAt: expectNonEmptyString(value.submittedAt, "publicationRecord.submittedAt"),
     channel: expectEnum(value.channel, "publicationRecord.channel", PUBLICATION_CHANNELS),
@@ -112,7 +123,7 @@ export const validatePublicArtifactRecord = (value) => {
 
   return {
     package: parsePackageReference(value.package).package,
-    version: expectNonEmptyString(value.version, "publicArtifactRecord.version"),
+    version: normalizeSemverVersion(value.version, "publicArtifactRecord.version"),
     system: expectNonEmptyString(value.system, "publicArtifactRecord.system"),
     sourceDigest: normalizeDigest(value.sourceDigest, "publicArtifactRecord.sourceDigest"),
     outputDigests: expectStringArray(value.outputDigests, "publicArtifactRecord.outputDigests").map((digest, index) => (
@@ -136,7 +147,7 @@ export const validateYankRecord = (value) => {
 
   return {
     package: parsePackageReference(value.package).package,
-    version: expectNonEmptyString(value.version, "yankRecord.version"),
+    version: normalizeSemverVersion(value.version, "yankRecord.version"),
     reason: expectNonEmptyString(value.reason, "yankRecord.reason"),
     yankedAt: expectNonEmptyString(value.yankedAt, "yankRecord.yankedAt"),
   }

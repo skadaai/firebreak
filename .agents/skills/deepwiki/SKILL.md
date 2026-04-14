@@ -49,7 +49,8 @@ Default rule for research:
 
 - first find the correct GitHub repository
 - then prefer DeepWiki over web search
-- use web search mainly to discover the correct repo when the repo is not already known or indexed
+- use web search only to discover the correct repo when the repository is not already known
+- when the repository is known but not yet indexed, run `bun ./scripts/deepwiki.ts status owner/repo --warm`
 
 ## Access Modes
 
@@ -113,8 +114,8 @@ bun ./scripts/deepwiki.ts wait <query-id>
 
 | Mode | When to use |
 |---|---|
-| `deep` | Default for implementation questions and non-trivial research |
-| `fast` | Fallback when `deep` is too slow or unstable for the current question; still usually better than MCP for straightforward repo-grounded questions |
+| `deep` | Use for non-trivial implementation questions when `fast` does not provide enough depth |
+| `fast` | Default for the TypeScript client in `scripts/deepwiki.ts`; use first for straightforward repo-grounded questions and normal implementation research |
 | `codemap` | Architecture, control flow, trace questions, and Mermaid diagram generation |
 
 ### Progress
@@ -264,7 +265,7 @@ If you are unsure whether a repo contains the relevant documentation files, ask 
 
 5. Write code based on the grounded answer, not on memory.
 
-6. Add the repo to `UPSTREAM_REPOS.md` if it is new to the project.
+6. Add the repo to `UPSTREAM_REPOS.md` if it is new to the project and has been successfully validated.
 
 7. Use web search only if you still cannot identify or access the correct repo.
 ```
@@ -284,7 +285,7 @@ The project maintains `UPSTREAM_REPOS.md` mapping technologies to their canonica
    - use targeted web search only as a repo-discovery step
    - confirm the repo is official
    - run `bun ./scripts/deepwiki.ts status owner/repo`
-3. After successful use, add it to `UPSTREAM_REPOS.md`:
+3. After successful validated use, add it to `UPSTREAM_REPOS.md` if it is new to the project:
 
 ```markdown
 | Technology | Upstream repo | Use for |

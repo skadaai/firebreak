@@ -8,6 +8,7 @@ import {
 import {
   normalizePublishedLaunchRecord,
   normalizeDigest,
+  normalizeSemverVersion,
 } from "./publication-records.js"
 import {
   parsePackageReference,
@@ -30,7 +31,7 @@ export const validatePackageBuildRecord = (value) => {
 
   return {
     package: parsePackageReference(value.package).package,
-    version: expectNonEmptyString(value.version, "packageBuildRecord.version"),
+    version: normalizeSemverVersion(value.version, "packageBuildRecord.version"),
     sourceDigest: normalizeDigest(value.sourceDigest, "packageBuildRecord.sourceDigest"),
     targetSystem: expectNonEmptyString(value.targetSystem, "packageBuildRecord.targetSystem"),
     status: expectEnum(value.status, "packageBuildRecord.status", ["passed", "failed", "blocked"]),
@@ -42,7 +43,9 @@ export const validatePackageBuildRecord = (value) => {
       "packageBuildRecord.cachePublicationState",
       ["pending", "published", "skipped"]
     ),
-    failureReason: value.failureReason ? expectNonEmptyString(value.failureReason, "packageBuildRecord.failureReason") : null,
+    failureReason: value.failureReason == null
+      ? null
+      : expectNonEmptyString(value.failureReason, "packageBuildRecord.failureReason"),
   }
 }
 
@@ -51,7 +54,7 @@ export const validateHostValidationRecord = (value) => {
 
   return {
     package: parsePackageReference(value.package).package,
-    version: expectNonEmptyString(value.version, "hostValidationRecord.version"),
+    version: normalizeSemverVersion(value.version, "hostValidationRecord.version"),
     hostSystem: expectNonEmptyString(value.hostSystem, "hostValidationRecord.hostSystem"),
     runtimeBackend: expectNonEmptyString(value.runtimeBackend, "hostValidationRecord.runtimeBackend"),
     requiredCapabilities: expectStringArray(
@@ -60,7 +63,9 @@ export const validateHostValidationRecord = (value) => {
     ),
     status: expectEnum(value.status, "hostValidationRecord.status", ["passed", "failed", "blocked"]),
     evidenceLinks: expectStringArray(value.evidenceLinks || [], "hostValidationRecord.evidenceLinks"),
-    failureReason: value.failureReason ? expectNonEmptyString(value.failureReason, "hostValidationRecord.failureReason") : null,
+    failureReason: value.failureReason == null
+      ? null
+      : expectNonEmptyString(value.failureReason, "hostValidationRecord.failureReason"),
   }
 }
 
@@ -79,13 +84,13 @@ export const validateReleaseRecord = (value) => {
 
   return {
     package: parsePackageReference(value.package).package,
-    version: expectNonEmptyString(value.version, "releaseRecord.version"),
+    version: normalizeSemverVersion(value.version, "releaseRecord.version"),
     channel: expectEnum(value.channel, "releaseRecord.channel", ["stable", "preview"]),
     status: expectEnum(value.status, "releaseRecord.status", ["published", "rejected"]),
-    sourceDigest: value.sourceDigest ? normalizeDigest(value.sourceDigest, "releaseRecord.sourceDigest") : null,
-    sourceBundleDigest: value.sourceBundleDigest
-      ? normalizeDigest(value.sourceBundleDigest, "releaseRecord.sourceBundleDigest")
-      : null,
+    sourceDigest: value.sourceDigest == null ? null : normalizeDigest(value.sourceDigest, "releaseRecord.sourceDigest"),
+    sourceBundleDigest: value.sourceBundleDigest == null
+      ? null
+      : normalizeDigest(value.sourceBundleDigest, "releaseRecord.sourceBundleDigest"),
     missingSystems: expectStringArray(value.missingSystems || [], "releaseRecord.missingSystems"),
     failureReasons: expectStringArray(value.failureReasons || [], "releaseRecord.failureReasons"),
     launch: value.launch ? normalizePublishedLaunchRecord(value.launch, "releaseRecord.launch") : null,

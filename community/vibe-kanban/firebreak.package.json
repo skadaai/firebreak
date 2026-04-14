@@ -1,0 +1,25 @@
+{
+  "package": "community/vibe-kanban",
+  "description": "Firebreak sandbox recipe for BloopAI/vibe-kanban",
+  "license": "FSL-1.1-MIT",
+  "homepage": "https://github.com/BloopAI/vibe-kanban",
+  "channel": "stable",
+  "requiredCapabilities": [
+    "interactive-console"
+  ],
+  "launch": {
+    "type": "nix-package",
+    "description": "Vibe Kanban Firebreak VM",
+    "packageName": "firebreak-vibe-kanban"
+  },
+  "source": {
+    "include": [
+      "firebreak.nix",
+      "firebreak.package.json",
+      "flake.nix",
+      "flake.lock",
+      "tests.nix",
+      "tests"
+    ]
+  }
+}

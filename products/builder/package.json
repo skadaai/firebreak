@@ -1,0 +1,25 @@
+{
+  "name": "@firebreak/builder",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "description": "Firebreak trusted builder control plane",
+  "module": "src/main.ts",
+  "bin": {
+    "firebreak-builder": "./bin/firebreak-builder.js"
+  },
+  "scripts": {
+    "dev": "bun --watch src/main.ts doctor",
+    "start": "bun run src/main.ts doctor",
+    "test": "bun test",
+    "typecheck": "bunx tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "effect": "latest"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5"
+  },
+  "license": "FSL-1.1-MIT"
+}

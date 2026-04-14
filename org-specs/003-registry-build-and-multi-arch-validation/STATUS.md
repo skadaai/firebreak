@@ -15,6 +15,8 @@ Design definition.
 - guest artifacts, package-output builds, and host-runtime validation should remain distinct records
 - stable releases should fail closed on incomplete declared support matrices
 - Apple Silicon host validation should consume published Linux guest artifacts rather than depend on local Darwin Linux-guest construction
+- Attic should be the chosen public binary-cache service
+- backend-pluggable cache abstractions should be avoided in v1
 
 ## What remains open
 

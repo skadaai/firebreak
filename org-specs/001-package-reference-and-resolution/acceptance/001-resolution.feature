@@ -2,8 +2,8 @@
 Feature: Firebreak package reference resolution
 
   Scenario: Resolve a canonical registry package reference
-    Given the Firebreak registry contains package "firebreak/codex"
-    When the operator runs "firebreak run firebreak/codex"
+    Given the Firebreak registry contains package "community/codex"
+    When the operator runs "firebreak run community/codex"
     Then the system shall resolve the reference as a registry package
     And the system shall not reinterpret the reference as a VCS source or local path
 

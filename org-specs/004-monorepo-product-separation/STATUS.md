@@ -15,10 +15,10 @@ Design definition.
 - Registry and builder concerns should not be added as incidental runner subfeatures.
 - Shared package, publication, and build contracts need a home outside product-specific implementation trees.
 - `org-specs/` is the right place for cross-product contracts.
+- Attic should be treated as infrastructure backing registry and builder work, not as a new first-class product boundary.
 
 ## What remains open
 
-- the exact directory names for product boundaries and the shared contracts layer
 - the first set of existing files that should move once registry and builder implementation begins
 - how much architecture documentation should be updated before the first code moves
 

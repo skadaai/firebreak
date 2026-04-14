@@ -1,6 +1,6 @@
 ---
 status: draft
-last_updated: 2026-04-12
+last_updated: 2026-04-13
 ---
 
 # 001 Package Reference And Resolution
@@ -61,7 +61,7 @@ The package identity is the public registry identity.
 
 Examples:
 
-- `firebreak/codex`
+- `community/codex`
 - `acme/internal-reviewer`
 
 ### Source identity
@@ -124,9 +124,11 @@ The system shall not guess from unsupported or ambiguous text.
 
 Firebreak should use mandatory namespaces.
 
-- `firebreak/*` is reserved for first-party packages
+- `community/*` is reserved for Firebreak-maintained shared package recipes for external projects
 - package ownership shall be tied to a verified namespace owner
 - bare aliases should not be publishable identities
+- explicit source references such as `github:owner/repo` shall remain preferred when an upstream repository already ships a valid Firebreak package root
+- a deprecated community package may point to a preferred replacement package or explicit source reference, but the system shall not silently rewrite explicit user input
 
 Discovery surfaces may present curated suggestions, but those suggestions shall not become alternate canonical identities.
 
@@ -161,12 +163,14 @@ When a user resolves a floating selector, the system should record:
 - Firebreak shall keep package identity separate from workload identity.
 - Firebreak shall keep package identity separate from build identity.
 - Firebreak shall preserve a way to resolve by ordered human version and to lock by immutable digest.
-- Firebreak shall reserve `firebreak/*` for first-party packages.
+- Firebreak shall reserve `community/*` for Firebreak-maintained shared packages.
 - Firebreak shall tie namespace publication rights to verified ownership.
+- Firebreak shall prefer explicit local-path and explicit VCS source references over registry package references.
+- When a community package is deprecated in favor of an upstream publisher or explicit source reference, the system shall keep explicit references exact and expose the replacement as metadata rather than silently rewriting the requested reference.
 
 ## Acceptance criteria
 
-- `firebreak run firebreak/codex` resolves as a registry package reference.
+- `firebreak run community/codex` resolves as a registry package reference.
 - `firebreak run github:firebreak-labs/example` resolves as an explicit VCS source.
 - `firebreak run ./examples/reviewer` resolves as an explicit local path.
 - `firebreak run codex` fails clearly because bare names are forbidden.

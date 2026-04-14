@@ -131,6 +131,14 @@ EOF
   exit "${1:-0}"
 }
 
+search_usage() {
+  cat <<'EOF' >&2
+usage:
+  firebreak search <term> [--json]
+EOF
+  exit "${1:-0}"
+}
+
 run_usage() {
   cat <<'EOF' >&2
 usage:
@@ -198,6 +206,83 @@ Examples:
   firebreak run codex --worker-mode local
   firebreak run codex --worker-mode codex=vm --worker-mode claude=local
   firebreak run claude-code -- --help
+EOF
+}
+
+firebreak_search_command() {
+  case "${1:-}" in
+    --help|-h|help)
+      search_usage 0
+      ;;
+  esac
+
+  search_term=${1:-}
+  [ -n "$search_term" ] || search_usage 1
+  shift
+
+  search_output=text
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --json)
+        search_output=json
+        shift
+        ;;
+      ""|--help|-h|help)
+        search_usage 0
+        ;;
+      *)
+        search_usage 1
+        ;;
+    esac
+  done
+
+  search_results=$(
+    while IFS="$(printf '\t')" read -r workload_name workload_description workload_launcher; do
+      [ -n "${workload_name:-}" ] || continue
+      if printf '%s\t%s\n' "$workload_name" "$workload_description" | grep -F -i -q -- "$search_term"; then
+        printf '%s\t%s\t%s\n' "$workload_name" "$workload_description" "$workload_launcher"
+      fi
+    done <<EOF
+$(firebreak_each_workload)
+EOF
+  )
+
+  if [ "$search_output" = "json" ]; then
+    printf '%s\n' '['
+    first_entry=1
+    while IFS="$(printf '\t')" read -r workload_name workload_description workload_launcher; do
+      [ -n "${workload_name:-}" ] || continue
+      if [ "$first_entry" = "1" ]; then
+        first_entry=0
+      else
+        printf '%s\n' ','
+      fi
+      python3 - "$workload_name" "$workload_description" <<'PY'
+import json
+import sys
+
+name = sys.argv[1]
+description = sys.argv[2]
+print(json.dumps({"name": name, "description": description}, indent=2), end="")
+PY
+    done <<EOF
+$search_results
+EOF
+    printf '\n%s\n' ']'
+    return 0
+  fi
+
+  printf 'Search results for %s\n\n' "$search_term"
+  if [ -z "$search_results" ]; then
+    printf '%s\n' "  No Firebreak workloads matched."
+    return 0
+  fi
+
+  while IFS="$(printf '\t')" read -r workload_name workload_description workload_launcher; do
+    [ -n "${workload_name:-}" ] || continue
+    printf '  %-24s %s\n' "$workload_name" "$workload_description"
+  done <<EOF
+$search_results
 EOF
 }
 
@@ -420,6 +505,7 @@ usage:
   firebreak doctor [--verbose] [--json]
   firebreak environment resolve [--json]
   firebreak vms [--json]
+  firebreak search <term> [--json]
   firebreak run <vm> [--shell] [--launch-mode <run|shell>] [--worker-mode <vm|local|name=vm|name=local>] [-- <vm args...>]
   firebreak worker <subcommand> ...
 
@@ -428,6 +514,7 @@ Available commands:
   doctor      Explain resolved config and launch readiness
   environment Resolve the additive Firebreak environment overlay
   vms         List the public Firebreak VM workloads
+  search      Search the public Firebreak workload catalog
   run         Launch a public Firebreak VM workload
   worker      Manage host-brokered Firebreak workers
 
@@ -468,6 +555,10 @@ EOF
   vms)
     shift
     firebreak_vms_command "$@"
+    ;;
+  search)
+    shift
+    firebreak_search_command "$@"
     ;;
   run)
     shift

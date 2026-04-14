@@ -6,18 +6,26 @@ tags:
   - documentation
   - external-tools
   - cli
-version: 3.0.0
+version: 3.1.0
 ---
 
 # DeepWiki Skill
 
 ## Overview
 
-DeepWiki provides grounded answers over public GitHub repositories. Use it before writing code against an external tool, library, framework, or API.
+DeepWiki provides grounded answers over public GitHub repositories. Use it before writing code against an external tool, library, framework, API, or documentation set that lives in a GitHub repository.
 
 It reflects the actual current state of the codebase rather than your outdated training data.
 
 Use it **aggressively and early**. Do not rely on memorised knowledge for external tools; it may be stale, wrong, or version-mismatched.
+
+DeepWiki should be preferred over general web search whenever the relevant source material exists in a GitHub repository.
+
+That includes:
+
+- application or library source repositories
+- official docs-source repositories
+- dedicated documentation repositories that are separate from the main product codebase
 
 In this repository, the primary interface is the Bun TypeScript client at `scripts/deepwiki.ts`. It submits a query once, polls the canonical `/ada/query/:id` endpoint until completion, and renders the final answer from the completed query JSON. Progress is derived from intermediate response events and goes to `stderr`; final answer text goes to `stdout`.
 
@@ -30,10 +38,19 @@ All command examples below assume your working directory is `.agents/skills/deep
 - Understand how an upstream library or framework really works before writing code against it
 - Verify API shapes, configuration formats, method signatures, or command semantics
 - Inspect architecture, control flow, or code paths in an external repository
+- Read and summarize official documentation when that documentation lives in a GitHub repo
+- Research hosted-product setup steps when the vendor publishes the docs in Git
 - Resolve ambiguity between multiple implementation approaches
 - Onboard into a new technology stack quickly and accurately without guessing work.
 
 Default rule: if you are unsure how an external tool behaves, query DeepWiki before guessing.
+
+Default rule for research:
+
+- first find the correct GitHub repository
+- then prefer DeepWiki over web search
+- use web search only to discover the correct repo when the repository is not already known
+- when the repository is known but not yet indexed, run `bun ./scripts/deepwiki.ts status owner/repo --warm`
 
 ## Access Modes
 
@@ -97,8 +114,8 @@ bun ./scripts/deepwiki.ts wait <query-id>
 
 | Mode | When to use |
 |---|---|
-| `deep` | Default for implementation questions and non-trivial research |
-| `fast` | Fallback when `deep` is too slow or unstable for the current question; still usually better than MCP for straightforward repo-grounded questions |
+| `deep` | Use for non-trivial implementation questions when `fast` does not provide enough depth |
+| `fast` | Default for the TypeScript client in `scripts/deepwiki.ts`; use first for straightforward repo-grounded questions and normal implementation research |
 | `codemap` | Architecture, control flow, trace questions, and Mermaid diagram generation |
 
 ### Progress
@@ -193,9 +210,29 @@ mcp__deepwiki__read_wiki_contents({ repoName: "owner/repo", topic: "authenticati
 | Context injection | ✅ | ❌ |
 | Source file listing | ✅ | ❌ |
 
+### DeepWiki vs web search
+
+Use DeepWiki when:
+
+- the answer likely lives in a GitHub repo
+- the vendor keeps docs in the main repo
+- the vendor keeps docs in a separate docs repo
+- you need grounded synthesis across source and docs files
+
+Use web search only when:
+
+- you do not yet know the correct official repo
+- the answer is not repository-centric
+- the vendor documentation is not meaningfully available in GitHub
+- DeepWiki cannot access the needed repo or material after reasonable retries
+
+Once you have identified the correct repo, prefer DeepWiki over web search.
+
+If you are unsure whether a repo contains the relevant documentation files, ask DeepWiki directly before concluding that you need a different repo.
+
 ## Error Handling
 
-- Repository not found: verify `owner/repo`, check `UPSTREAM_REPOS.md`, read the upstream `README.md`, follow README links, or do a targeted web search.
+- Repository not found: verify `owner/repo`, check `UPSTREAM_REPOS.md`, inspect the upstream `README.md`, follow repo links to locate the canonical code or docs repo, or do a targeted web search only to discover the correct official repo.
 - Service unavailable: if the client gets upstream 502/503/504 failures, retry once or twice, then try the same question with `--mode fast` before falling back to MCP or upstream docs.
 - Long-running deep mode: `deep` may legitimately run for a long time. Do not assume a long wait means the query is broken.
 - Local timeout: if your shell kills `query`, prefer `start` plus `wait`, or rerun `wait` with the printed `Query-ID`.
@@ -205,17 +242,19 @@ mcp__deepwiki__read_wiki_contents({ repoName: "owner/repo", topic: "authenticati
 ## Workflow
 
 ```text
-1. Check UPSTREAM_REPOS.md for the canonical owner/repo.
+1. Check `UPSTREAM_REPOS.md` for the canonical `owner/repo`.
 
 2. If not listed:
-   - search for the canonical GitHub repo
-   - run: bun ./scripts/deepwiki.ts status owner/repo
-   - if not indexed: bun ./scripts/deepwiki.ts status owner/repo --warm
+   - identify the official GitHub repo first
+   - if you are unsure whether the main product repo contains the docs, ask DeepWiki before assuming it does not
+   - if the main product repo truly does not contain the docs, look for the official docs repo as well
+   - run: `bun ./scripts/deepwiki.ts status owner/repo`
+   - if not indexed: `bun ./scripts/deepwiki.ts status owner/repo --warm`
 
 3. Query:
-   - `deep` first for implementation work
-   - `fast` if `deep` is unstable or too slow for the current question
-   - `codemap` for architecture and traces
+   - prefer `deep` for implementation work and non-trivial documentation research
+   - use `fast` if `deep` is unstable or too slow for the current question
+   - use `codemap` for architecture and traces
 
   3.1. For long-running deep work:
     - bun ./scripts/deepwiki.ts start "..." owner/repo
@@ -226,7 +265,9 @@ mcp__deepwiki__read_wiki_contents({ repoName: "owner/repo", topic: "authenticati
 
 5. Write code based on the grounded answer, not on memory.
 
-6. Add the repo to UPSTREAM_REPOS.md if it is new to the project.
+6. Add the repo to `UPSTREAM_REPOS.md` if it is new to the project and has been successfully validated.
+
+7. Use web search only if you still cannot identify or access the correct repo.
 ```
 
 ## Resolving Repo Names
@@ -238,10 +279,13 @@ The client requires exact `owner/repo` format.
 The project maintains `UPSTREAM_REPOS.md` mapping technologies to their canonical GitHub repo names. Always check it first. If the technology is listed, use the specified `owner/repo` for queries.
 
 2. If not listed:
-   - search the web for `{technology name} GitHub`
+   - identify the official GitHub repo for the product
+   - if you are unsure whether the product repo contains docs, ask DeepWiki before assuming it does not
+   - if the product repo truly does not contain docs, identify the official docs repo too
+   - use targeted web search only as a repo-discovery step
    - confirm the repo is official
    - run `bun ./scripts/deepwiki.ts status owner/repo`
-3. After successful use, add it to `UPSTREAM_REPOS.md`:
+3. After successful validated use, add it to `UPSTREAM_REPOS.md` if it is new to the project:
 
 ```markdown
 | Technology | Upstream repo | Use for |
@@ -266,9 +310,12 @@ Use `--context` when your project constraints materially affect the answer.
 | Mistake | Correct behavior |
 |---|---|
 | Using MCP while the TS client works | Use the TS client first |
+| Using web search after the correct repo is already known | Use DeepWiki against the code repo or docs repo |
 | Using `fast` for implementation work without trying `deep` | Start with `deep` unless the question is just orientation |
 | Treating `Message-ID` as the follow-up identifier | Reuse `Query-ID` with `--id` |
 | Killing a long deep query and starting from scratch | Use `start` + `wait` or rerun `wait` with the same `Query-ID` |
+| Assuming a repo does not contain docs without checking | Ask DeepWiki whether the repo contains the relevant docs or doc sources |
+| Assuming the main repo always contains the docs | Check whether there is a separate official docs repo |
 | Guessing repo names | Check `UPSTREAM_REPOS.md`, then verify with `status` |
 | Skipping `UPSTREAM_REPOS.md` updates | Add new upstream repos after first successful use |
 

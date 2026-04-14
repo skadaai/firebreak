@@ -622,6 +622,17 @@ export const openRegistryStateStore = (
     LIMIT 1
   `)
 
+  const claimBuildSubmissionStatement = db.query<{ changes: number }, [string, string, string, string]>(`
+    UPDATE build_submission_records
+    SET status = 'running',
+        claimed_by = ?,
+        updated_at = ?,
+        failure_reason = NULL,
+        record_json = ?
+    WHERE submission_id = ?
+      AND status = 'submitted'
+  `)
+
   const listPublishedStableReleaseRecordsStatement = db.query<ReleaseListRow, []>(`
     SELECT package_name, version, record_json
     FROM release_records
@@ -682,33 +693,74 @@ export const openRegistryStateStore = (
     )
   }
 
-  const claimNextBuildSubmissionTransaction = db.transaction((claimedBy: string, updatedAt: string) => {
-    const pendingRow = getPendingBuildSubmissionStatement.get()
-    if (!pendingRow) {
-      return null
+  const assertBuildSubmissionTransition = ({
+    current,
+    nextStatus,
+    failureReason,
+  }: {
+    current: BuildSubmission
+    nextStatus: "running" | "failed" | "published"
+    failureReason: string | null
+  }) => {
+    if (nextStatus === "running") {
+      if (current.status !== "submitted") {
+        throw new Error(`cannot claim build submission from status ${current.status}`)
+      }
+      return
     }
 
-    const currentSubmission = validateBuildSubmissionRecord(JSON.parse(pendingRow.record_json))
-    const runningSubmission = validateBuildSubmissionRecord({
-      ...currentSubmission,
-      status: "running",
-      claimedBy,
-      updatedAt,
-    })
+    if (current.status === nextStatus) {
+      return
+    }
 
-    updateBuildSubmissionStatement.run(
-      runningSubmission.status,
-      runningSubmission.claimedBy,
-      runningSubmission.updatedAt,
-      runningSubmission.failureReason,
-      serializeRecord(runningSubmission),
-      runningSubmission.submissionId,
-    )
+    if (current.status !== "running") {
+      throw new Error(`cannot transition build submission from ${current.status} to ${nextStatus}`)
+    }
 
-    return {
-      submission: runningSubmission,
-      preparedPublication: readPreparedPublicationFileFromJson(pendingRow.prepared_publication_json),
-      sourceBundlePath: pendingRow.source_bundle_path,
+    if (!current.claimedBy) {
+      throw new Error(`cannot transition build submission from ${current.status} without claimedBy`)
+    }
+
+    if (nextStatus === "failed" && !failureReason) {
+      throw new Error("failed build submissions require a failureReason")
+    }
+  }
+
+  const claimNextBuildSubmissionTransaction = db.transaction((claimedBy: string, updatedAt: string) => {
+    while (true) {
+      const pendingRow = getPendingBuildSubmissionStatement.get()
+      if (!pendingRow) {
+        return null
+      }
+
+      const currentSubmission = validateBuildSubmissionRecord(JSON.parse(pendingRow.record_json))
+      assertBuildSubmissionTransition({
+        current: currentSubmission,
+        nextStatus: "running",
+        failureReason: null,
+      })
+      const runningSubmission = validateBuildSubmissionRecord({
+        ...currentSubmission,
+        status: "running",
+        claimedBy,
+        updatedAt,
+      })
+
+      const result = claimBuildSubmissionStatement.run(
+        requirePackageName(runningSubmission.claimedBy ?? undefined, "running build submission claimedBy"),
+        runningSubmission.updatedAt,
+        serializeRecord(runningSubmission),
+        runningSubmission.submissionId,
+      )
+      if (result.changes === 0) {
+        continue
+      }
+
+      return {
+        submission: runningSubmission,
+        preparedPublication: readPreparedPublicationFileFromJson(pendingRow.prepared_publication_json),
+        sourceBundlePath: pendingRow.source_bundle_path,
+      }
     }
   })
 
@@ -723,6 +775,12 @@ export const openRegistryStateStore = (
     updatedAt: string
     failureReason: string | null
   }) => {
+    assertBuildSubmissionTransition({
+      current,
+      nextStatus: status,
+      failureReason,
+    })
+
     const nextSubmission = validateBuildSubmissionRecord({
       ...current,
       status,
@@ -931,6 +989,11 @@ export const openRegistryStateStore = (
     getBuildRecord(packageName: string, version: string, targetSystem: string) {
       const row = getBuildRecordStatement.get(packageName, version, targetSystem)
       return row ? validatePackageBuildRecord(JSON.parse(row.record_json)) : null
+    },
+
+    listBuildRecords(packageName: string, version: string) {
+      return listBuildRecordsByVersionStatement.all(packageName, version)
+        .map((row) => validatePackageBuildRecord(JSON.parse(row.record_json)))
     },
 
     upsertValidationRecord(record: unknown) {

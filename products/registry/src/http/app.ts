@@ -101,6 +101,27 @@ const requireBuilderSubject = async (
   request: Request,
 ) => requireSubjectRole(await requireAuthenticatedSubject(authProvider, request), "builder")
 
+const requireClaimedBuildSubmissionOwner = ({
+  builderSubjectId,
+  submissionId,
+  store,
+}: {
+  builderSubjectId: string
+  submissionId: string
+  store: ReturnType<typeof openRegistryStateStore>
+}) => {
+  const materials = store.getBuildSubmissionMaterials(submissionId)
+  if (!materials) {
+    return { response: notFound(`unknown build submission: ${submissionId}`), materials: null }
+  }
+
+  if (materials.submission.claimedBy !== builderSubjectId) {
+    return { response: forbidden("caller did not claim this build submission"), materials: null }
+  }
+
+  return { response: null, materials }
+}
+
 export const createRegistryApp = (config: RegistryConfig) => {
   const authProvider = createRegistryAuthProvider(config.auth)
 
@@ -382,22 +403,27 @@ export const createRegistryApp = (config: RegistryConfig) => {
             return badRequest("registry auth is not configured")
           }
 
+          let builderSubject
           try {
-            await requireBuilderSubject(authProvider, request)
+            builderSubject = await requireBuilderSubject(authProvider, request)
           } catch (error) {
-            if (error instanceof Error && error.message.includes("missing required role")) {
+            if (error instanceof RegistryAuthenticationError && error.statusCode === 403) {
               return forbidden(error.message)
             }
 
             return authenticationFailureResponse(error, "builder authentication required")
           }
 
-          const materials = withStore(config, (store) => store.getBuildSubmissionMaterials(params.submissionId))
-          if (!materials) {
-            return notFound(`unknown build submission: ${params.submissionId}`)
+          const owned = withStore(config, (store) => requireClaimedBuildSubmissionOwner({
+            builderSubjectId: builderSubject.subjectId,
+            submissionId: params.submissionId,
+            store,
+          }))
+          if (owned.response) {
+            return owned.response
           }
 
-          return new Response(Bun.file(materials.sourceBundlePath), {
+          return new Response(Bun.file(owned.materials.sourceBundlePath), {
             headers: {
               "content-type": "application/gzip",
             },
@@ -408,10 +434,11 @@ export const createRegistryApp = (config: RegistryConfig) => {
             return badRequest("registry auth is not configured")
           }
 
+          let builderSubject
           try {
-            await requireBuilderSubject(authProvider, request)
+            builderSubject = await requireBuilderSubject(authProvider, request)
           } catch (error) {
-            if (error instanceof Error && error.message.includes("missing required role")) {
+            if (error instanceof RegistryAuthenticationError && error.statusCode === 403) {
               return forbidden(error.message)
             }
 
@@ -431,22 +458,37 @@ export const createRegistryApp = (config: RegistryConfig) => {
               }
 
               const failureReason = body.failureReason
-              return withStore(config, (store) => store.markBuildSubmissionFailed(
-                params.submissionId,
-                failureReason,
-              ))
+              return withStore(config, (store) => {
+                const owned = requireClaimedBuildSubmissionOwner({
+                  builderSubjectId: builderSubject.subjectId,
+                  submissionId: params.submissionId,
+                  store,
+                })
+                if (owned.response) {
+                  return owned.response
+                }
+
+                return store.markBuildSubmissionFailed(
+                  params.submissionId,
+                  failureReason,
+                )
+              })
             }
 
-            const materials = withStore(config, (store) => store.getBuildSubmissionMaterials(params.submissionId))
-            if (!materials) {
-              return notFound(`unknown build submission: ${params.submissionId}`)
+            const owned = withStore(config, (store) => requireClaimedBuildSubmissionOwner({
+              builderSubjectId: builderSubject.subjectId,
+              submissionId: params.submissionId,
+              store,
+            }))
+            if (owned.response) {
+              return owned.response
             }
 
             const release = await publishUploadedLocalRelease({
               stateRoot: config.stateRoot,
-              preparedPublication: materials.preparedPublication,
+              preparedPublication: owned.materials.preparedPublication,
               buildResult: validateLocalBuildResult(body.buildResult),
-              sourceBundle: Bun.file(materials.sourceBundlePath),
+              sourceBundle: Bun.file(owned.materials.sourceBundlePath),
             })
             const submission = withStore(config, (store) => store.markBuildSubmissionPublished(params.submissionId))
 

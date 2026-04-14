@@ -12,6 +12,7 @@ import { writePreparedPublicationSourceBundle } from "../src/source-bundle"
 const AUTH_TOKEN = "firebreak-dev-token"
 const OUTSIDER_TOKEN = "outsider-dev-token"
 const BUILDER_TOKEN = "builder-dev-token"
+const SECOND_BUILDER_TOKEN = "builder-dev-token-2"
 const AUTH_CONFIG = {
   mode: "dev-static-token" as const,
   tokens: [
@@ -40,6 +41,16 @@ const AUTH_CONFIG = {
       subject: {
         subjectId: "subject/firebreak-builder",
         displayName: "Firebreak Builder",
+        subjectType: "service-account" as const,
+        organizationIds: ["org/firebreak"],
+        roles: ["builder"],
+      },
+    },
+    {
+      token: SECOND_BUILDER_TOKEN,
+      subject: {
+        subjectId: "subject/firebreak-builder-2",
+        displayName: "Firebreak Builder Two",
         subjectType: "service-account" as const,
         organizationIds: ["org/firebreak"],
         roles: ["builder"],
@@ -499,6 +510,13 @@ describe("createRegistryApp", () => {
     }))
     expect(builderBundleResponse.status).toBe(200)
     expect((await builderBundleResponse.arrayBuffer()).byteLength).toBeGreaterThan(0)
+
+    const outsiderBuilderBundleResponse = await app.handle(new Request(claimPayload.sourceBundleUrl, {
+      headers: {
+        authorization: `Bearer ${SECOND_BUILDER_TOKEN}`,
+      },
+    }))
+    expect(outsiderBuilderBundleResponse.status).toBe(403)
 
     const completionResponse = await app.handle(new Request(`http://firebreak.local/v1/build-submissions/${createdSubmission.submissionId}/complete`, {
       method: "POST",

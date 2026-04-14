@@ -34,7 +34,7 @@ const parseBearerToken = (request: Request): string | null => {
     return null
   }
 
-  const match = /^Bearer (?<token>.+)$/u.exec(authorization)
+  const match = /^\s*bearer\s+(?<token>\S+)\s*$/iu.exec(authorization)
   return match?.groups?.token ?? null
 }
 
@@ -187,6 +187,8 @@ const introspectToken = async ({
   fetchImpl: (input: string | URL | Request, init?: RequestInit) => Promise<Response>
 }): Promise<AuthenticatedSubject | null> => {
   let response: Response
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 5000)
   try {
     response = await fetchImpl(buildIntrospectionUrl(config.issuer), {
       method: "POST",
@@ -197,12 +199,21 @@ const introspectToken = async ({
       body: new URLSearchParams({
         token,
       }),
+      signal: controller.signal,
     })
   } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw new RegistryAuthenticationError("zitadel introspection request timed out", {
+        statusCode: 503,
+      })
+    }
+
     throw new RegistryAuthenticationError(
       `zitadel introspection request failed: ${error instanceof Error ? error.message : String(error)}`,
       { statusCode: 503 },
     )
+  } finally {
+    clearTimeout(timeout)
   }
 
   if (response.status !== 200) {

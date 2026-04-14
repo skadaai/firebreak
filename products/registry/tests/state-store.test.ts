@@ -196,6 +196,9 @@ describe("openRegistryStateStore", () => {
       status: "published",
       claimedBy: "subject/firebreak-builder",
     }))
+
+    expect(() => store.markBuildSubmissionFailed("submission-1", "too late", "2026-04-13T02:03:00Z"))
+      .toThrow("cannot transition build submission from published to failed")
   })
 
   test("lists catalog releases and inspects package metadata from persisted releases", () => {

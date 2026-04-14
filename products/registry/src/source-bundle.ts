@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { mkdirSync, readFileSync } from "node:fs"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { spawnSync } from "node:child_process"
 import { pathToFileURL } from "node:url"
@@ -43,18 +43,43 @@ const writeTarGz = ({
   outputPath: string
   includedPaths: string[]
 }) => {
-  const result = spawnSync("tar", ["-czf", outputPath, ...includedPaths], {
+  const tarResult = spawnSync("tar", [
+    "--sort=name",
+    "--mtime=@0",
+    "--clamp-mtime",
+    "--owner=0",
+    "--group=0",
+    "--numeric-owner",
+    "-cf",
+    "-",
+    ...includedPaths,
+  ], {
     cwd,
-    encoding: "utf8",
+    encoding: null,
   })
 
-  if (result.error) {
-    throw new Error(`unable to execute tar: ${result.error.message}`)
+  if (tarResult.error) {
+    throw new Error(`unable to execute tar: ${tarResult.error.message}`)
   }
 
-  if (result.status !== 0) {
-    throw new Error((result.stderr || result.stdout || "tar failed").trim())
+  if (tarResult.status !== 0) {
+    throw new Error((tarResult.stderr?.toString("utf8") || tarResult.stdout?.toString("utf8") || "tar failed").trim())
   }
+
+  const gzipResult = spawnSync("gzip", ["-n", "-c"], {
+    input: tarResult.stdout,
+    encoding: null,
+  })
+
+  if (gzipResult.error) {
+    throw new Error(`unable to execute gzip: ${gzipResult.error.message}`)
+  }
+
+  if (gzipResult.status !== 0 || !gzipResult.stdout) {
+    throw new Error((gzipResult.stderr?.toString("utf8") || gzipResult.stdout?.toString("utf8") || "gzip failed").trim())
+  }
+
+  writeFileSync(outputPath, gzipResult.stdout)
 }
 
 export const buildSourceBundleUrlPath = (packageName: string, version: string): string => {

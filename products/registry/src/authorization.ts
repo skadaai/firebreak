@@ -3,8 +3,8 @@ import { canPublishNamespace, type AuthenticatedSubject } from "./auth"
 import type { NamespaceRecord } from "./namespace-records"
 
 const packageToNamespace = (packageName: string): string => {
-  const [namespace] = packageName.split("/")
-  if (!namespace) {
+  const [namespace, packageLeaf] = packageName.split("/")
+  if (!namespace || !packageLeaf) {
     throw new Error(`package name must include a namespace: ${packageName}`)
   }
 

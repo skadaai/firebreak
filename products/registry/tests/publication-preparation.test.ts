@@ -1,12 +1,15 @@
-import { describe, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { afterEach, describe, expect, test } from "bun:test"
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 
 import { preparePublication } from "../src/publication-preparation"
 
+const createdRoots: string[] = []
+
 const makePackageRoot = () => {
   const packageRoot = mkdtempSync(path.join(tmpdir(), "firebreak-registry-package-root-"))
+  createdRoots.push(packageRoot)
   mkdirSync(path.join(packageRoot, "tests"), { recursive: true })
   writeFileSync(path.join(packageRoot, "firebreak.nix"), "{ }\n")
   writeFileSync(path.join(packageRoot, "flake.nix"), "{ }\n")
@@ -38,6 +41,12 @@ const makePackageRoot = () => {
 
   return packageRoot
 }
+
+afterEach(() => {
+  while (createdRoots.length > 0) {
+    rmSync(createdRoots.pop()!, { recursive: true, force: true })
+  }
+})
 
 describe("preparePublication", () => {
   test("creates a deterministic publication candidate from a package root", () => {
@@ -136,5 +145,45 @@ describe("preparePublication", () => {
         hostSystems: ["x86_64-linux"],
       }),
     ).toThrow("repositoryUrl must use https://")
+  })
+
+  test("fails fast when the source closure includes a symbolic link", () => {
+    const packageRoot = makePackageRoot()
+    symlinkSync(path.join(packageRoot, "tests", "smoke.nix"), path.join(packageRoot, "linked-smoke.nix"))
+    writeFileSync(
+      path.join(packageRoot, "firebreak.package.json"),
+      `${JSON.stringify({
+        package: "firebreak/example",
+        description: "Example package",
+        license: "FSL-1.1-MIT",
+        homepage: "https://github.com/firebreak/example",
+        channel: "stable",
+        requiredCapabilities: ["interactive-console"],
+        launch: {
+          type: "nix-package",
+          description: "Example Firebreak VM",
+          packageName: "firebreak-example",
+        },
+        source: {
+          include: [
+            "firebreak.nix",
+            "firebreak.package.json",
+            "flake.nix",
+            "linked-smoke.nix",
+          ],
+        },
+      }, null, 2)}\n`,
+    )
+
+    expect(() =>
+      preparePublication({
+        packageRoot,
+        version: "0.1.0",
+        repositoryUrl: "https://github.com/firebreak/example",
+        commit: "abc123def456",
+        systems: ["x86_64-linux"],
+        hostSystems: ["x86_64-linux"],
+      }),
+    ).toThrow("source path must not contain symbolic links")
   })
 })

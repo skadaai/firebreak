@@ -69,7 +69,7 @@ const parseBearerToken = (request: Request): string | null => {
     return null
   }
 
-  const match = /^Bearer (?<token>.+)$/u.exec(authorization)
+  const match = /^\s*bearer\s+(?<token>\S+)\s*$/iu.exec(authorization)
   return match?.groups?.token ?? null
 }
 
@@ -121,7 +121,9 @@ export const subjectHasRole = (subject: AuthenticatedSubject, role: string): boo
 
 export const requireSubjectRole = (subject: AuthenticatedSubject, role: string): AuthenticatedSubject => {
   if (!subjectHasRole(subject, role)) {
-    throw new Error(`subject ${subject.subjectId} is missing required role ${role}`)
+    throw new RegistryAuthenticationError(`subject ${subject.subjectId} is missing required role ${role}`, {
+      statusCode: 403,
+    })
   }
 
   return subject

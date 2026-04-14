@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { readdirSync, readFileSync, statSync } from "node:fs"
+import { lstatSync, readdirSync, readFileSync } from "node:fs"
 import path from "node:path"
 
 const toPosixPath = (value: string) => value.split(path.sep).join(path.posix.sep)
@@ -14,7 +14,11 @@ const ensureInsideRoot = (packageRoot: string, candidatePath: string, label: str
 }
 
 const collectFiles = (packageRoot: string, absolutePath: string): string[] => {
-  const stats = statSync(absolutePath)
+  const stats = lstatSync(absolutePath)
+  if (stats.isSymbolicLink()) {
+    throw new Error(`source path must not contain symbolic links: ${absolutePath}`)
+  }
+
   if (stats.isFile()) {
     return [toPosixPath(ensureInsideRoot(packageRoot, absolutePath, "source path"))]
   }

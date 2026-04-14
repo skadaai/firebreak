@@ -23,6 +23,12 @@ describe("loadRegistryConfig", () => {
         FIREBREAK_REGISTRY_PORT: "0",
       }),
     ).toThrow("FIREBREAK_REGISTRY_PORT must be an integer between 1 and 65535")
+
+    expect(() =>
+      loadRegistryConfig({
+        FIREBREAK_REGISTRY_PORT: "3100abc",
+      }),
+    ).toThrow("FIREBREAK_REGISTRY_PORT must be an integer between 1 and 65535")
   })
 
   test("loads dev static tokens and reserved namespaces", () => {

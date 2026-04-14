@@ -46,6 +46,10 @@ export type RegistryConfig = Omit<Schema.Schema.Type<typeof RegistryConfigSchema
 }
 
 const parsePort = (rawPort: string): number => {
+  if (!/^\d+$/u.test(rawPort)) {
+    throw new Error("FIREBREAK_REGISTRY_PORT must be an integer between 1 and 65535")
+  }
+
   const port = Number.parseInt(rawPort, 10)
 
   if (!Number.isInteger(port) || port < 1 || port > 65_535) {

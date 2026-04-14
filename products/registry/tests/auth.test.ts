@@ -152,4 +152,28 @@ describe("createRegistryAuthProvider", () => {
       })
     }
   })
+
+  test("accepts bearer authorization casing and extra whitespace", async () => {
+    const provider = createRegistryAuthProvider({
+      mode: "dev-static-token",
+      tokens: [{
+        token: "dev-token",
+        subject: {
+          subjectId: "subject/firebreak-maintainer",
+          displayName: "Firebreak Maintainer",
+          subjectType: "human",
+          organizationIds: ["org/firebreak"],
+          roles: ["maintainer"],
+        },
+      }],
+    })
+
+    const subject = await provider.authenticateRequest(new Request("http://firebreak.local/v1/whoami", {
+      headers: {
+        authorization: "bearer   dev-token   ",
+      },
+    }))
+
+    expect(subject?.subjectId).toBe("subject/firebreak-maintainer")
+  })
 })

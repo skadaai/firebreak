@@ -93,17 +93,36 @@ const createBuildRecord = (
 }
 
 const createReleaseRecord = ({
+  store,
   preparedPublication,
   buildRecord,
   sourceBundleDigest,
 }: {
+  store: ReturnType<typeof openRegistryStateStore>
   preparedPublication: PublicationPreparation
   buildRecord: ReturnType<typeof validatePackageBuildRecord>
   sourceBundleDigest: string
 }) => {
-  const missingSystems = preparedPublication.publicationCandidate.systems.filter(
-    (system) => system !== buildRecord.targetSystem,
+  const packageName = expectNonEmptyString(
+    preparedPublication.packageVersionRecord.package,
+    "prepared publication package",
   )
+  const version = expectNonEmptyString(
+    preparedPublication.packageVersionRecord.version,
+    "prepared publication version",
+  )
+  const completedSystems = new Set(
+    store
+      .listBuildRecords(packageName, version)
+      .filter((record) => (
+        record.status === "passed"
+        && record.sourceDigest === preparedPublication.sourceRecord.sourceDigest
+      ))
+      .map((record) => record.targetSystem),
+  )
+  completedSystems.add(buildRecord.targetSystem)
+
+  const missingSystems = preparedPublication.publicationCandidate.systems.filter((system) => !completedSystems.has(system))
 
   return validateReleaseRecord({
     package: preparedPublication.packageVersionRecord.package,
@@ -140,13 +159,14 @@ const persistRelease = ({
   const store = openRegistryStateStore(stateRoot)
   try {
     const buildRecord = createBuildRecord(preparedPublication, buildResult)
+    store.upsertBuildRecord(buildRecord)
     const releaseRecord = createReleaseRecord({
+      store,
       preparedPublication,
       buildRecord,
       sourceBundleDigest,
     })
 
-    store.upsertBuildRecord(buildRecord)
     store.upsertReleaseRecord(releaseRecord)
 
     return {

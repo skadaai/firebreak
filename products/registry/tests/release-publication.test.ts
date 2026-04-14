@@ -124,4 +124,51 @@ describe("publishLocalRelease", () => {
     expect(result.status).toBe("rejected")
     expect(result.missingSystems).toEqual(["aarch64-linux"])
   })
+
+  test("publishes once all declared systems have passed across multiple builds", async () => {
+    const packageRoot = makePackageRoot()
+    const stateRoot = mkdtempSync(path.join(tmpdir(), "firebreak-registry-release-state-"))
+    const preparedPublication = preparePublication({
+      packageRoot,
+      version: "0.1.0",
+      repositoryUrl: "https://github.com/firebreak/example",
+      commit: "abc123def456",
+      systems: ["x86_64-linux", "aarch64-linux"],
+      hostSystems: ["x86_64-linux"],
+    })
+
+    const firstResult = await publishLocalRelease({
+      stateRoot,
+      preparedPublication,
+      buildResult: validateLocalBuildResult({
+        package: "community/example",
+        version: "0.1.0",
+        targetSystem: "x86_64-linux",
+        outputPaths: ["/nix/store/firebreak-example-x86_64"],
+        outputDigests: [`sha256:${"b".repeat(64)}`],
+        sourceDigest: preparedPublication.sourceRecord.sourceDigest,
+        cache: "attic",
+      }),
+    })
+
+    expect(firstResult.status).toBe("rejected")
+    expect(firstResult.missingSystems).toEqual(["aarch64-linux"])
+
+    const secondResult = await publishLocalRelease({
+      stateRoot,
+      preparedPublication,
+      buildResult: validateLocalBuildResult({
+        package: "community/example",
+        version: "0.1.0",
+        targetSystem: "aarch64-linux",
+        outputPaths: ["/nix/store/firebreak-example-aarch64"],
+        outputDigests: [`sha256:${"c".repeat(64)}`],
+        sourceDigest: preparedPublication.sourceRecord.sourceDigest,
+        cache: "attic",
+      }),
+    })
+
+    expect(secondResult.status).toBe("published")
+    expect(secondResult.missingSystems).toEqual([])
+  })
 })

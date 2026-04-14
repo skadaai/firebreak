@@ -1,334 +1,84 @@
 # Hosted DevOps Bootstrap
 
-This guide is the initial manual runbook for bringing up the external services that Firebreak's hosted registry and builder will depend on.
-
-It is written for DevOps operators, not package authors.
-
-This guide covers the manual work that cannot be done from inside this repository:
-
-- creating external accounts
-- enabling billing
-- creating organizations, projects, tenants, and environments
-- provisioning tokens, keys, and machine identities
-- creating storage buckets and databases
-- configuring DNS and TLS
-- deciding what should and should not be linked across services
-
-It does not assume that any external service already knows what Firebreak is.
-
-Firebreak-specific choices in this guide are design decisions for our own stack.
-
-## Current hosted architecture
-
-The intended hosted control plane is:
-
-- `products/registry`: public Firebreak API
-- `products/builder`: trusted internal builder API and worker plane
-- `Zitadel`: human identity and OIDC token issuer
-- `Infisical`: secret storage and secret delivery control plane
-- `Neon/Postgres`: Firebreak metadata database
-- `Attic`: public binary cache
-- `Cloudflare R2`: Attic blob storage
-
-## What must be linked and what must stay independent
-
-Required links:
-
-- `registry -> Zitadel`
-  The registry must validate Zitadel-issued bearer tokens through the Zitadel introspection endpoint.
-- `registry -> Neon`
-  The registry stores package, publication, release, and namespace metadata in Postgres.
-- `registry -> Infisical`
-  The registry receives its runtime secrets through Infisical-backed delivery.
-- `builder -> Neon`
-  The builder stores build and validation metadata in Postgres.
-- `builder -> Infisical`
-  The builder receives its runtime secrets through Infisical-backed delivery.
-- `builder -> Attic`
-  The builder pushes trusted build outputs into Attic.
-- `Attic -> R2`
-  Attic stores NAR blobs in R2.
-- `Attic -> PostgreSQL`
-  Attic requires a relational metadata database. PostgreSQL is the intended production backend.
-
-Optional later links:
-
-- `Infisical <- Zitadel`
-  Human SSO into Infisical can be added later through OIDC. It is not required for initial bootstrap.
-
-Do not create these links:
-
-- `Zitadel <-> Neon`
-  Neon is just the database endpoint for Firebreak. No direct identity-provider coupling is required.
-- `Zitadel <-> R2`
-  No direct relationship is needed.
-- `Zitadel <-> Attic`
-  Attic does not need Zitadel for its public read path or builder push tokens.
-- `Infisical <-> Neon`
-  Secrets should be delivered to services, not synchronized directly into the database.
-
-## Recommended environment model
-
-Start with these hosted environments:
-
-- `dev`
-- `staging`
-- `prod`
-
-Preview environments should reuse:
-
-- shared `dev` Zitadel
-- shared `dev` Infisical
-- shared `dev` Attic
-- branched `dev` Neon for Firebreak app metadata only
-
-Do not create per-PR auth stacks or per-PR secret backends.
-
-## Recommended ownership model
-
-Before clicking through vendor consoles, decide who owns each external account.
-
-Use company-owned email identities and shared ownership from day one.
-
-Do not create critical hosted services under a single engineer's personal account.
-
-At minimum, set up:
-
-- one billing owner
-- two platform admins
-- one break-glass owner recorded in internal ops documentation
-
-## Step 0: Decide names, regions, and hostnames
-
-DevOps should choose and record:
-
-- primary deployment region
-- secondary region strategy, if any
-- public hostname for the registry API
-- public hostname for Attic
-- environment naming convention
-- naming convention for secrets, databases, buckets, and caches
-
-Recommended names:
-
-- registry API:
-  - `registry.dev.firebreak.dev`
-  - `registry.staging.firebreak.dev`
-  - `registry.firebreak.dev`
-- Attic:
-  - `cache.dev.firebreak.dev`
-  - `cache.staging.firebreak.dev`
-  - `cache.firebreak.dev`
-
-Expected outputs for engineering:
-
-- canonical hostnames per environment
-- deployment region decision
-- naming convention document or equivalent shared note
-
-## Step 1: Create the vendor accounts and enable billing
-
-Create or confirm organization-owned access for:
-
-- `Zitadel Cloud`
-- `Infisical`
-- `Neon`
-- `Cloudflare`
-- the deployment platform that will run `registry`, `builder`, and `Attic`
-
-Manual actions DevOps must take:
-
-1. Create or claim the vendor organization/account.
-2. Enable the paid plan or billing path required for production-like use.
-3. Add at least two platform admins.
-4. Record who owns billing and recovery access.
-5. Enable MFA for all privileged users.
-
-Expected outputs for engineering:
-
-- confirmation that each vendor account exists
-- admin contact list
-- billing ownership confirmation
-
-## Step 2: Create the Neon projects
-
-Firebreak has two different Postgres needs:
-
-- Firebreak control-plane metadata
-- Attic metadata
-
-To keep the lifecycle clear, the recommended model is:
-
-- one Neon project for Firebreak app metadata
-- one separate PostgreSQL deployment for Attic metadata
-
-For simplicity, that second deployment may also be Neon, but it should not share the same schema lifecycle or preview-branch strategy as the Firebreak app metadata database.
-
-### 2.1 Firebreak app metadata project
-
-URLs:
-
-- https://console.neon.tech
-- https://neon.com/branching/hierarchies
-- https://neon.com/docs/get-started/connect-neon
-
-Create a Neon project for the registry and builder metadata.
-
-Inside that project:
-
-1. Create the default `dev` root branch.
-2. Confirm the project can create child branches for preview environments.
-3. Create the databases required for Firebreak app metadata.
-4. Create separate roles for:
-   - registry runtime
-   - builder runtime
-   - migrations
-5. Generate connection strings for:
-   - direct connections
-   - pooled connections, if your runtime platform benefits from them
-
-Firebreak-specific recommendation:
-
-- keep one logical app database per environment
-- keep separate roles even if the first iteration grants broad permissions
-
-Expected outputs for engineering:
-
-- Neon project ID for Firebreak app metadata
-- default branch name
-- database name per environment
-- runtime role names
-- migration role name
-- direct connection string per environment
-- pooled connection string per environment
-
-### 2.2 Attic metadata database
-
-URL: https://docs.attic.rs/admin-guide/deployment/nixos.html
-
-Attic needs its own relational metadata database.
-
-Manual actions DevOps must take:
-
-1. Provision PostgreSQL for Attic metadata.
-2. Create the Attic database.
-3. Create a dedicated Attic runtime role.
-4. Generate the connection string.
-
-Firebreak-specific recommendation:
-
-- keep the Attic database separate from the Firebreak app metadata database
-- do not include Attic in the preview-branch strategy
-
-Expected outputs for engineering:
-
-- Attic database URL per environment
-- Attic database role name
-- confirmation of the managed Postgres provider used
-
-## Step 3: Create the Zitadel instance and OIDC configuration
-
-Zitadel is the identity provider for human login into Firebreak.
-
-The initial hosted bootstrap needs Zitadel for:
-
-- user authentication
-- OAuth2 token introspection
-- a CLI login application
-- one machine client for registry-side token introspection
-
-### 3.1 Create the Zitadel instance and organization
-
-URL: https://zitadel.com/docs/guides/start/quickstart
-
-Manual actions DevOps must take:
-
-1. Create the Zitadel Cloud instance.
-2. Create the Firebreak organization.
-3. Create a project for Firebreak.
-4. Record the issuer URL.
-
-Expected outputs for engineering:
-
-- Zitadel instance URL
-- organization ID
-- project ID
-- issuer URL
-
-### 3.2 Create the Firebreak CLI application
-
-URL: https://zitadel.com/docs/guides/integrate/login/oidc/device-authorization
-
-The public CLI should use a native-device login flow.
-
-Manual actions DevOps must take:
-
-1. Create a new application in the Firebreak project.
-2. Choose the native application type.
-3. Enable the device authorization flow for CLI login.
-4. Record the client ID and device/token endpoints.
-
-Expected outputs for engineering:
-
-- CLI client ID
-- device authorization endpoint
-- token endpoint
-
-### 3.3 Create the registry introspection client now
-
-URL: https://zitadel.com/docs/guides/integrate/zitadel-apis/access-zitadel-apis
-
-Today, the minimum hosted need is opaque-token validation.
-
-That means Firebreak should create one dedicated machine client for registry-side token introspection now.
-
-Manual actions DevOps must take:
-
-1. Create one machine client dedicated to registry token introspection.
-2. Restrict it to the Firebreak project.
-3. Record the client id and client secret in the secret store.
-4. Do not reuse the CLI client for backend introspection.
-
-Expected outputs for engineering:
-
-- introspection client ID
-- introspection client secret
-
-## Step 4: Create the Infisical organization, project, and environments
-
-Infisical is the secrets backend for Firebreak.
-
-Do not integrate Infisical with Zitadel during the initial bootstrap unless there is a separate immediate requirement for human SSO into Infisical itself.
-
-That integration is optional later.
-
-### 4.1 Create the organization and project
-
-URLs:
-
-- https://infisical.com/docs/documentation/guides/organization-structure
-- https://infisical.com/docs/documentation/getting-started/concepts/platform-hierarchy
-
-Manual actions DevOps must take:
-
-1. Create the Firebreak organization in Infisical.
-2. Create one Firebreak platform project.
-3. Create these environments:
-   - `dev`
-   - `staging`
-   - `prod`
-
-Expected outputs for engineering:
-
-- Infisical organization ID or canonical name
-- platform project ID or canonical name
-- environment names
-
-### 4.2 Create the folder layout
-
-URL: https://infisical.com/docs/documentation/platform/folder
-
-Inside the platform project, create these top-level folders:
+This guide is the manual operator runbook for the first hosted Firebreak setup.
+
+This document is intentionally strict.
+
+Do not invent names.
+Do not change environment labels.
+Do not introduce extra services, extra environments, or extra integrations.
+
+## Reference
+
+Use these values exactly.
+
+| Item | Value |
+| --- | --- |
+| Primary public domain | `firebreak.sh` |
+| Primary region | `eu-central-1` |
+| Region label | `Frankfurt` |
+| Secondary region | none |
+| Environment names | `development`, `staging`, `production` |
+| Preview branch prefix | `preview-` |
+| Firebreak control-plane DB project | `registry` |
+| Attic internal DB project | `cache` |
+| Registry database name | `registry` |
+| Cache database name | `attic` |
+| Registry runtime role | `registry_runtime` |
+| Builder runtime role | `builder_runtime` |
+| Registry migration role | `registry_migrate` |
+| Cache runtime role | `attic_runtime` |
+| Infisical organization | `firebreak` |
+| Infisical project | `firebreak-platform` |
+| Zitadel project | `firebreak` |
+| Attic deployment shape | monolithic |
+| Zitadel token validation mode | OIDC discovery + JWKS |
+| Infisical machine auth | Universal Auth |
+| R2 bucket public access | disabled |
+
+### Public hostnames
+
+| Surface | Hostname |
+| --- | --- |
+| Registry development | `registry.development.firebreak.sh` |
+| Registry staging | `registry.staging.firebreak.sh` |
+| Registry production | `registry.firebreak.sh` |
+| Cache development | `cache.development.firebreak.sh` |
+| Cache staging | `cache.staging.firebreak.sh` |
+| Cache production | `cache.firebreak.sh` |
+
+### Neon Projects
+
+| Project | Branches | Database | Roles |
+| --- | --- | --- | --- |
+| `registry` | `development`, `staging`, `production` | `registry` | `registry_runtime`, `builder_runtime`, `registry_migrate` |
+| `cache` | `development`, `staging`, `production` | `attic` | `attic_runtime` |
+
+Preview branches:
+
+- create preview branches only in `registry`
+- preview branch format: `preview-<pr-number>`
+- do not create preview branches in `cache`
+
+### Cloudflare R2 buckets
+
+| Environment | Bucket |
+| --- | --- |
+| development | `firebreak-cache-development` |
+| staging | `firebreak-cache-staging` |
+| production | `firebreak-cache-production` |
+
+### Attic caches
+
+| Environment | Cache | Public |
+| --- | --- | --- |
+| development | `firebreak-development` | no |
+| staging | `firebreak-staging` | no |
+| production | `firebreak` | yes |
+
+### Infisical folders
+
+Create exactly these top-level folders:
 
 - `/shared`
 - `/registry`
@@ -336,341 +86,436 @@ Inside the platform project, create these top-level folders:
 - `/attic`
 - `/signing`
 
-This is a Firebreak design decision, not an Infisical requirement.
+## Rules
 
-Expected outputs for engineering:
+- `registry` and `builder` share the `registry` Neon project.
+- `Attic` uses the separate `cache` Neon project.
+- `Attic` does not share Firebreak migrations.
+- `R2` stays private. Public downloads go through `Attic`, not direct bucket exposure.
+- `Zitadel` is for Firebreak user login only.
+- `Infisical` does not need Zitadel SSO in the first hosted iteration.
+- Do not create a Zitadel introspection client for v1.
+- Do not create extra environments beyond `development`, `staging`, and `production`.
 
-- confirmation that the folder layout exists
-
-### 4.3 Create machine identities
+## Step 1: Create the vendor accounts and enable billing
 
 URLs:
 
-- https://infisical.com/docs/documentation/platform/identities/machine-identities
-- https://infisical.com/docs/documentation/platform/identities/universal-auth
+- Zitadel Cloud: https://zitadel.com/docs/guides/manage/cloud/start
+- Infisical: https://app.infisical.com
+- Neon: https://console.neon.tech
+- Cloudflare: https://developers.cloudflare.com/fundamentals/account/create-account/
 
-Manual actions DevOps must take:
+Actions:
 
-1. Create machine identities for:
-   - registry runtime
-   - builder runtime
-   - deployment automation
-   - CI, if CI will read hosted secrets directly
-2. Assign each identity only the project/environment access it actually needs.
-3. Choose the auth method for each identity.
+1. Create or claim organization-owned accounts for `Zitadel Cloud`, `Infisical`, `Neon`, and `Cloudflare`.
+2. Enable paid billing on all four services.
+3. Add at least two platform admins to each service.
+4. Enable MFA for all privileged users.
+5. Record the billing owner and break-glass owner.
 
-Firebreak-specific recommendation:
+Hand back:
 
-- prefer one identity per runtime surface
-- do not share one universal token across all services
+- confirmation that all four accounts exist
+- admin list for each service
+- billing owner for each service
 
-Expected outputs for engineering:
+## Step 2: Create the `registry` Neon project
 
+URLs:
+
+- Neon console: https://console.neon.tech
+- Neon branching: https://neon.com/branching/hierarchies
+- Neon connections: https://neon.com/docs/get-started/connect-neon
+
+Create this project exactly:
+
+- project name: `registry`
+- region: `eu-central-1`
+
+Inside `registry`, do this:
+
+1. Create branch `development`.
+2. Create branch `staging`.
+3. Create branch `production`.
+4. In each of those three branches, create database `registry`.
+5. Create roles:
+   - `registry_runtime`
+   - `builder_runtime`
+   - `registry_migrate`
+6. Generate direct connection strings for all three branches.
+7. Generate pooled connection strings for all three branches.
+
+Do not do this:
+
+- do not create preview branches from `staging`
+- do not create preview branches from `production`
+- do not share one credential between `registry_runtime` and `builder_runtime`
+- do not put Attic metadata in this project
+
+Hand back:
+
+- Neon project ID for `registry`
+- connection strings for `development`, `staging`, `production`
+- confirmation that branch names are exactly `development`, `staging`, `production`
+
+## Step 3: Create the `cache` Neon project
+
+URLs:
+
+- Neon console: https://console.neon.tech
+- Neon branching: https://neon.com/branching/hierarchies
+- Attic deployment reference: https://docs.attic.rs/admin-guide/deployment/nixos.html
+
+Create this project exactly:
+
+- project name: `cache`
+- region: `eu-central-1`
+
+Inside `cache`, do this:
+
+1. Create branch `development`.
+2. Create branch `staging`.
+3. Create branch `production`.
+4. In each of those three branches, create database `attic`.
+5. Create role `attic_runtime`.
+6. Generate direct connection strings for all three branches.
+7. Generate pooled connection strings for all three branches.
+
+Do not do this:
+
+- do not create preview branches in `cache`
+- do not share credentials with the `registry` project
+- do not merge Firebreak control-plane data into `cache`
+
+Hand back:
+
+- Neon project ID for `cache`
+- connection strings for `development`, `staging`, `production`
+- confirmation that branch names are exactly `development`, `staging`, `production`
+
+## Step 4: Create the Zitadel setup
+
+URLs:
+
+- Zitadel Cloud setup: https://zitadel.com/docs/guides/manage/cloud/start
+- Zitadel quickstart: https://zitadel.com/docs/guides/start/quickstart
+- Device authorization flow: https://zitadel.com/docs/guides/integrate/login/oidc/device-authorization
+- OIDC endpoints: https://zitadel.com/docs/apis/openidoauth/endpoints
+- JWKS: https://zitadel.com/docs/guides/integrate/login/oidc/webkeys
+
+Create this setup exactly:
+
+1. Create the Firebreak organization in Zitadel.
+2. Create project `firebreak`.
+3. Create one native application for the Firebreak CLI.
+4. Enable the device authorization flow for that application.
+5. Configure the application to issue JWT access tokens if that option is available.
+6. Record:
+   - instance URL
+   - issuer URL
+   - OIDC discovery URL
+   - JWKS URL
+   - CLI client ID
+   - device authorization endpoint
+   - token endpoint
+
+Do not do this:
+
+- do not create a separate registry introspection client
+- do not reuse Zitadel for Attic auth
+- do not configure Infisical SSO here
+
+Hand back:
+
+- all URLs and IDs listed above
+- confirmation that Firebreak v1 will validate JWTs through discovery + JWKS
+
+## Step 5: Create the Infisical setup
+
+URLs:
+
+- Infisical app: https://app.infisical.com
+- Organization structure: https://infisical.com/docs/documentation/guides/organization-structure
+- Platform hierarchy: https://infisical.com/docs/documentation/getting-started/concepts/platform-hierarchy
+- Folders: https://infisical.com/docs/documentation/platform/folder
+- Machine identities: https://infisical.com/docs/documentation/platform/identities/machine-identities
+- Universal Auth: https://infisical.com/docs/documentation/platform/identities/universal-auth
+- Audit logs: https://infisical.com/docs/documentation/platform/audit-logs
+- Secret versioning: https://infisical.com/docs/documentation/platform/secret-versioning
+
+Create this setup exactly:
+
+1. Create organization `firebreak`.
+2. Create project `firebreak-platform`.
+3. Create environments:
+   - `development`
+   - `staging`
+   - `production`
+4. Create top-level folders:
+   - `/shared`
+   - `/registry`
+   - `/builder`
+   - `/attic`
+   - `/signing`
+5. Create machine identities:
+   - `registry-runtime`
+   - `builder-runtime`
+   - `deploy-automation`
+   - `ci`
+6. Use `Universal Auth` for all four identities.
+7. Confirm audit logs are enabled.
+8. Confirm secret version history is available.
+
+Do not do this:
+
+- do not create extra environments
+- do not create extra top-level folders
+- do not enable Zitadel SSO
+- do not share one machine identity across all services
+
+Hand back:
+
+- Infisical organization and project identifiers
 - machine identity names
-- auth method chosen for each
-- credential material or access method for each
-- per-environment access policy summary
+- machine identity credentials or access method
+- confirmation that audit logs and secret versioning are enabled
 
-### 4.4 Confirm audit and versioning
+## Step 6: Create the Cloudflare R2 buckets
 
 URLs:
 
-- https://infisical.com/docs/documentation/platform/audit-logs
-- https://infisical.com/docs/documentation/platform/secret-versioning
+- Create buckets: https://developers.cloudflare.com/r2/buckets/create-buckets/
+- API tokens: https://developers.cloudflare.com/r2/api/tokens/
+- Account-owned tokens: https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/
 
-Manual actions DevOps must take:
+Create exactly these private buckets:
 
-1. Confirm audit visibility is enabled.
-2. Confirm secret version history is available.
-3. Confirm privileged access is limited to the correct operators.
+- `firebreak-cache-development`
+- `firebreak-cache-staging`
+- `firebreak-cache-production`
 
-Expected outputs for engineering:
+Then do this:
 
-- confirmation that audit logs exist
-- confirmation that secret version history exists
+1. Record the Cloudflare account ID.
+2. Create durable R2 credentials with the minimum required read/write scope.
+3. Scope those credentials to the three buckets above.
+4. Record access key ID and secret access key.
 
-## Step 5: Create the Cloudflare R2 bucket
+Do not do this:
 
-R2 will hold the Attic object data.
+- do not expose any R2 bucket publicly
+- do not use a personal user token if an account-owned token is available
 
-### 5.1 Create the bucket
-
-URL: https://developers.cloudflare.com/r2/buckets/create-buckets/
-
-Manual actions DevOps must take:
-
-1. Enable R2 in the Cloudflare account.
-2. Create one bucket per environment or an equivalent clearly separated bucket strategy.
-3. Record the account ID and endpoint.
-
-Firebreak-specific recommendation:
-
-- use separate buckets per environment
-- keep buckets private
-
-Expected outputs for engineering:
+Hand back:
 
 - Cloudflare account ID
-- R2 bucket name per environment
-- S3-compatible endpoint URL per environment
-
-### 5.2 Create scoped access credentials
-
-URL: https://developers.cloudflare.com/r2/api/tokens/
-
-Manual actions DevOps must take:
-
-1. Create R2 API credentials with the minimum object read/write scope Attic needs.
-2. Scope those credentials to the intended bucket(s).
-3. Record the access key ID and secret access key at creation time.
-
-Expected outputs for engineering:
-
-- R2 access key ID per environment
-- R2 secret access key per environment
-- bucket scoping summary
-
-## Step 6: Deploy and configure Attic
-
-Attic is the public binary cache.
-
-This guide assumes:
-
-- public anonymous reads for released artifacts
-- scoped authenticated pushes from trusted builders
-
-### 6.1 Choose the Attic deployment shape
-
-URLs:
-
-- https://docs.attic.rs/introduction.html
-- https://docs.attic.rs/admin-guide/deployment/nixos.html
-
-Start with one of:
-
-- monolithic Attic deployment
-- split deployment with separate API server and garbage collector
-
-Firebreak-specific recommendation:
-
-- start monolithic unless scale or isolation forces a split
-
-Expected outputs for engineering:
-
-- deployment shape chosen
-- runtime platform chosen
-
-### 6.2 Configure Attic storage and database
-
-URL: https://docs.attic.rs/admin-guide/deployment/nixos.html
-
-Manual actions DevOps must take:
-
-1. Configure Attic to use:
-   - PostgreSQL for metadata
-   - R2 for object storage
-2. Set the canonical endpoint URL.
-3. Configure allowed hostnames.
-
-Expected outputs for engineering:
-
-- Attic endpoint URL
-- Attic database URL reference
-- storage endpoint and bucket reference
-- allowed hostnames
-
-### 6.3 Create the Attic signing secret
-
-URL: https://docs.attic.rs/admin-guide/deployment/nixos.html
-
-Attic signs JWT tokens for its own access-control model and serves signed cache metadata.
-
-Manual actions DevOps must take:
-
-1. Generate the Attic signing secret material.
-2. Store it in Infisical under the `/attic` or `/signing` path.
-3. Ensure the Attic runtime can receive it as a mounted file or environment variable.
-
-Expected outputs for engineering:
-
-- confirmation that signing material exists
-- secret reference path in Infisical
-
-### 6.4 Create the initial caches
-
-URLs:
-
-- https://docs.attic.rs/tutorial.html
-- https://docs.attic.rs/reference/attic-cli.html
-
-Manual actions DevOps must take:
-
-1. Create separate caches for at least:
-   - development or staging builds
-   - public releases
-2. Mark the public release cache as public.
-3. Keep non-release caches private.
-
-Firebreak-specific recommendation:
-
-- keep one public cache per environment at first
-- do not expose staging or dev caches publicly unless there is a concrete reason
-
-Expected outputs for engineering:
-
-- cache names per environment
-- which cache is public
-- cache public keys
-
-### 6.5 Create the initial Attic tokens
-
-URLs:
-
-- https://docs.attic.rs/tutorial.html
-- https://docs.attic.rs/reference/atticadm-cli.html
-
-Manual actions DevOps must take:
-
-1. Create one scoped push token for the builder to publish into non-public or release caches as appropriate.
-2. Create one admin token for platform administration.
-3. Avoid giving the builder broad destructive permissions if push-only or limited configuration is enough.
-
-Expected outputs for engineering:
-
-- builder push token reference
-- Attic admin token reference
-- permission summary per token
-
-## Step 7: Populate Infisical with the initial runtime secrets
-
-URLs:
-
-- https://infisical.com/docs/documentation/platform/secrets-mgmt/overview
-- https://infisical.com/docs/documentation/platform/folder
-- https://infisical.com/docs/documentation/platform/secrets-mgmt/concepts/secrets-delivery
-
-After the external services exist, DevOps must place the initial runtime secrets into Infisical.
-
-At minimum, this includes:
-
-- Neon app database URLs
-- Attic database URL
-- Zitadel client ID for CLI login
-- any Zitadel backend machine credentials, if created
+- bucket names
+- R2 endpoint
 - R2 access key ID
 - R2 secret access key
-- Attic administrative token
-- Attic builder push token
-- Attic signing secret material
 
-Firebreak-specific rule:
+## Step 7: Deploy Attic
 
-- services must consume these as env vars or mounted files
-- Firebreak product code should not call an Infisical SDK directly
+URLs:
 
-Expected outputs for engineering:
+- Attic introduction: https://docs.attic.rs/introduction.html
+- Attic deployment: https://docs.attic.rs/admin-guide/deployment/nixos.html
+- Attic tutorial: https://docs.attic.rs/tutorial.html
+- Attic CLI: https://docs.attic.rs/reference/attic-cli.html
+- Attic admin CLI: https://docs.attic.rs/reference/atticadm-cli.html
 
-- confirmation that the secret inventory is present in Infisical
-- the path or naming convention where each secret lives
+Deploy Attic like this:
 
-## Step 8: DNS and TLS
+1. Use one monolithic Attic deployment.
+2. Set the production endpoint to `https://cache.firebreak.sh`.
+3. Configure Attic to use the `cache` Neon project for metadata.
+4. Configure Attic to use the private R2 buckets for object storage.
+5. Generate the Attic signing secret.
+6. Store the Attic signing secret in Infisical.
+7. Create Attic caches:
+   - `firebreak-development`
+   - `firebreak-staging`
+   - `firebreak`
+8. Mark only `firebreak` as public.
+9. Create tokens:
+   - builder push token for `firebreak-development`
+   - builder push token for `firebreak-staging`
+   - release token for `firebreak`
+   - admin token
 
-Manual actions DevOps must take:
+Do not do this:
 
-1. Create the DNS records for:
-   - registry
-   - Attic
-2. Ensure TLS is active for both public hostnames.
-3. Decide whether internal builder traffic needs separate internal DNS names.
+- do not split Attic into multiple services in v1
+- do not make `firebreak-development` public
+- do not make `firebreak-staging` public
+- do not give builder tokens destructive permissions unless strictly necessary
 
-Expected outputs for engineering:
+Hand back:
 
-- public URLs
-- internal URLs, if any
-- TLS confirmation
+- Attic endpoint URL
+- Attic cache names
+- cache public keys
+- builder token references
+- release token reference
+- admin token reference
 
-## Step 9: Hand back the bootstrap outputs to engineering
+## Step 8: Populate Infisical secrets
 
-Engineering needs a clean handoff, not scattered screenshots and console notes.
+URLs:
 
-DevOps should return one shared bootstrap record containing:
+- Secrets overview: https://infisical.com/docs/documentation/platform/secrets-mgmt/overview
+- Folders: https://infisical.com/docs/documentation/platform/folder
+- Secrets delivery: https://infisical.com/docs/documentation/platform/secrets-mgmt/concepts/secrets-delivery
+
+Create exactly these secret entries:
+
+### `/registry`
+
+- `FIREBREAK_DATABASE_URL_DEVELOPMENT`
+- `FIREBREAK_DATABASE_URL_STAGING`
+- `FIREBREAK_DATABASE_URL_PRODUCTION`
+
+### `/builder`
+
+- `FIREBREAK_DATABASE_URL_DEVELOPMENT`
+- `FIREBREAK_DATABASE_URL_STAGING`
+- `FIREBREAK_DATABASE_URL_PRODUCTION`
+- `FIREBREAK_ATTIC_ENDPOINT_DEVELOPMENT`
+- `FIREBREAK_ATTIC_ENDPOINT_STAGING`
+- `FIREBREAK_ATTIC_ENDPOINT_PRODUCTION`
+- `FIREBREAK_ATTIC_TOKEN_DEVELOPMENT`
+- `FIREBREAK_ATTIC_TOKEN_STAGING`
+- `FIREBREAK_ATTIC_TOKEN_PRODUCTION`
+
+Values for Attic endpoints:
+
+- `https://cache.development.firebreak.sh`
+- `https://cache.staging.firebreak.sh`
+- `https://cache.firebreak.sh`
+
+### `/shared`
+
+- `FIREBREAK_ZITADEL_ISSUER`
+- `FIREBREAK_ZITADEL_OIDC_DISCOVERY_URL`
+- `FIREBREAK_ZITADEL_JWKS_URL`
+- `FIREBREAK_ZITADEL_CLIENT_ID`
+
+### `/attic`
+
+- `ATTIC_SERVER_DATABASE_URL_DEVELOPMENT`
+- `ATTIC_SERVER_DATABASE_URL_STAGING`
+- `ATTIC_SERVER_DATABASE_URL_PRODUCTION`
+- `AWS_ACCESS_KEY_ID`
+- `AWS_SECRET_ACCESS_KEY`
+- `ATTIC_SERVER_TOKEN_RS256_SECRET_BASE64`
+
+Do not do this:
+
+- do not rename these secret keys
+- do not store multiline key material in an unsafe format if file delivery is safer
+- do not introduce an Infisical SDK dependency into Firebreak product code
+
+Hand back:
+
+- confirmation that all listed secrets exist
+- the exact folder and key names used
+
+## Step 9: Configure DNS and TLS
+
+URLs:
+
+- DNS records: https://developers.cloudflare.com/dns/manage-dns-records/how-to/create-dns-records/
+- Edge certificates: https://developers.cloudflare.com/ssl/edge-certificates/additional-options/
+
+Create exactly these public DNS records:
+
+- `registry.development.firebreak.sh`
+- `registry.staging.firebreak.sh`
+- `registry.firebreak.sh`
+- `cache.development.firebreak.sh`
+- `cache.staging.firebreak.sh`
+- `cache.firebreak.sh`
+
+Then do this:
+
+1. Enable TLS for all six public hostnames.
+2. Do not create separate internal builder DNS names in the first hosted iteration unless engineering explicitly asks for them later.
+
+Hand back:
+
+- confirmation that all six DNS records exist
+- confirmation that TLS is active for all six hostnames
+
+## Step 10: Hand back the bootstrap outputs
+
+Return one clean bootstrap record to engineering containing:
 
 ### Identity
 
 - Zitadel instance URL
 - issuer URL
+- OIDC discovery URL
+- JWKS URL
 - Firebreak CLI client ID
 - device authorization endpoint
 - token endpoint
-- registry introspection client ID
-- registry introspection client secret reference
-
-### Secrets
-
-- Infisical organization/project/environment names
-- machine identity names
-- secret folder layout
-- secret naming/path convention
 
 ### Databases
 
-- Neon app metadata project ID
-- app database names
-- role names
-- direct connection strings
-- pooled connection strings
-- Attic database provider and connection string reference
+- Neon project ID for `registry`
+- Neon project ID for `cache`
+- connection strings for all `registry` branches
+- connection strings for all `cache` branches
+
+### Secrets
+
+- Infisical organization ID or name
+- Infisical project ID or name
+- machine identity names
+- machine identity access method
 
 ### Cache and storage
 
+- Cloudflare account ID
+- R2 bucket names
 - Attic endpoint URL
 - Attic cache names
-- which cache is public
-- Attic cache public keys
-- R2 account ID
-- R2 bucket names
-- R2 endpoint URLs
+- Attic public keys
+- Attic token references
 
-### Platform
+### DNS
 
-- canonical public hostnames
-- deployment region
-- runtime platform chosen for registry, builder, and Attic
+- confirmation that all six public hostnames exist
+- confirmation that TLS is active
 
-## Initial bootstrap checklist
-
-Use this as the final “done or not done” list.
+## Final checklist
 
 - vendor accounts created
 - billing enabled
 - admins assigned
-- MFA enforced
-- Neon app metadata project created
-- Attic metadata database created
-- Zitadel instance and project created
+- MFA enabled
+- Neon `registry` project created
+- Neon `cache` project created
+- Zitadel organization and project created
 - Firebreak CLI application created in Zitadel
-- Infisical organization/project/environments created
-- Infisical machine identities created
-- Cloudflare R2 bucket(s) created
-- Attic deployed
-- Attic connected to PostgreSQL and R2
+- JWT validation mode locked to discovery + JWKS
+- Infisical organization, project, environments, folders, and machine identities created
+- R2 buckets created and kept private
+- Attic deployed monolithically
+- Attic connected to Neon and R2
 - Attic caches created
-- Attic public release cache marked public
-- Attic builder push token created
-- runtime secrets stored in Infisical
+- only `firebreak` marked public
+- all required secrets stored in Infisical
 - DNS records created
-- TLS active
+- TLS enabled
 - bootstrap record handed back to engineering
 
-## What this guide intentionally does not decide yet
+## Future automation rule
 
-These remain open and should be handled separately from the first bootstrap:
+If we automate this later, the automation must call real vendor APIs and create real resources.
 
-- the final deployment platform for `registry` and `builder`
-- the final queueing system for builder jobs
-- whether Infisical human SSO should later be linked to Zitadel
-- whether Attic should later move from monolithic to split deployment
-- the exact preview-environment automation
+It must not generate prose, templates, or fake helper output.
 
 ## Related documents
 

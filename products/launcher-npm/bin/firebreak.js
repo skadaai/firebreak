@@ -208,6 +208,7 @@ exec nix run "$flake_ref#${packageName}" -- "$@"
 
 const createWorkloadRegistry = (entries) => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "firebreak-launcher-"))
+  const sanitizeTsvField = (value) => String(value).replace(/[\t\r\n]+/g, " ")
 
   for (const workload of entries) {
     const launcherPath = path.join(tempRoot, encodeURIComponent(workload.name))
@@ -219,7 +220,7 @@ const createWorkloadRegistry = (entries) => {
   fs.writeFileSync(
     registryPath,
     entries.map((workload) => (
-      `${workload.name}\t${workload.description}\t${workload.launcherPath}`
+      `${sanitizeTsvField(workload.name)}\t${sanitizeTsvField(workload.description)}\t${sanitizeTsvField(workload.launcherPath)}`
     )).join("\n") + "\n"
   )
   return { registryPath, tempRoot }

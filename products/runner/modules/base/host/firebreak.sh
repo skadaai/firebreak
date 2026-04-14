@@ -210,6 +210,12 @@ EOF
 }
 
 firebreak_search_command() {
+  case "${1:-}" in
+    --help|-h|help)
+      search_usage 0
+      ;;
+  esac
+
   search_term=${1:-}
   [ -n "$search_term" ] || search_usage 1
   shift

@@ -19,7 +19,7 @@ If wording in this README ever conflicts with another doc, follow that glossary.
 firebreak vms
 firebreak search codex
 firebreak run codex
-firebreak run firebreak/codex
+firebreak run firebreak/codex   # requires FIREBREAK_REGISTRY_STATE_ROOT
 firebreak run codex --shell
 firebreak run codex --worker-mode local
 firebreak run codex --worker-mode codex=vm --worker-mode claude=local
@@ -84,7 +84,7 @@ Firebreak ships a thin Node launcher so users can run the Nix-backed CLI with `n
 npx firebreak vms
 npx firebreak search codex
 npx firebreak run codex
-npx firebreak run firebreak/codex
+npx firebreak run firebreak/codex   # requires FIREBREAK_REGISTRY_STATE_ROOT
 npx firebreak doctor
 npx firebreak init
 ```
